@@ -2,7 +2,7 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Configuration options for setting an unsigned integer uniform (WebGL2-only)
+ * Configuration options for setting an unsigned integer uniform (WebGL2)
  */
 export interface UniformUiOptions extends BaseOptions {
   /**
@@ -33,7 +33,7 @@ export interface UniformUiOptions extends BaseOptions {
 }
 
 /**
- * Set an unsigned integer uniform in a WebGL shader program (WebGL2-only)
+ * Set an unsigned integer uniform in a WebGL shader program (WebGL2)
  *
  * **Parameters**
  * - `context` – Target WebGL2 rendering context

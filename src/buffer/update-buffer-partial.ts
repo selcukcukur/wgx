@@ -4,7 +4,7 @@ import type { BufferOptions } from "./create-buffer"
  * Partially update an existing WebGL buffer with new data
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `buffer` – Existing buffer to update
  * - `options` – Buffer configuration
  *    - `target` – Buffer target (e.g. `context.ARRAY_BUFFER`)
@@ -16,7 +16,7 @@ import type { BufferOptions } from "./create-buffer"
  * - Unlike `updateBuffer`, this does **not** reallocate the buffer
  * - Existing data remains intact; only the specified region is overwritten
  * - More efficient for dynamic updates (animations, particle systems)
- * - Compatible with both WebGL1 and WebGL2 contexts
+ * - Compatible with WebGL2 contexts
  *
  * **Usage**
  * ```ts
@@ -39,7 +39,7 @@ import type { BufferOptions } from "./create-buffer"
  * ```
  */
 export function updateBufferPartial(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   buffer: WebGLBuffer,
   options: BufferOptions & { offset?: number }
 ): void {

@@ -15,7 +15,7 @@ export interface CreateShaderOptions extends BaseOptions {
  * Create a WebGL shader object with the given rendering context
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – WebGL rendering context (WebGL2)
  * - `options` – Shader configuration
  *    - `type` – Shader type (`VERTEX_SHADER` or `FRAGMENT_SHADER`)
  *    - `strict` – Throw error if shader creation fails (default: false)
@@ -33,7 +33,7 @@ export interface CreateShaderOptions extends BaseOptions {
  * ```
  */
 export function createShader(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   options: CreateShaderOptions
 ): WebGLShader | null {
   const { type, strict = false } = options

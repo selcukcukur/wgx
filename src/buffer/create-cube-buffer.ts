@@ -5,7 +5,7 @@ import { createBuffer } from "./create-buffer"
  * Create a buffer for a unit cube
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `position` – Attribute location index for vertex positions
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer cannot be created (default: false)
@@ -13,7 +13,7 @@ import { createBuffer } from "./create-buffer"
  * **Notes**
  * - Works together with `createCubeIndexBuffer` (indices)
  * - Produces 8 unique vertices and 36 indices (6 faces × 2 triangles × 3 vertices)
- * - Compatible with both WebGL1 and WebGL2 contexts
+ * - Compatible with WebGL2 contexts
  *
  * **Usage**
  * ```ts
@@ -29,7 +29,7 @@ import { createBuffer } from "./create-buffer"
  * ```
  */
 export function createCubeBuffer(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   position: number,
   options: BaseOptions = {}
 ): WebGLBuffer | null {

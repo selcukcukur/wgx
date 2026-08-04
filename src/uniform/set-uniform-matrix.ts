@@ -24,7 +24,7 @@ export interface UniformMatrixOptions extends BaseOptions {
 }
 
 /**
- * Set a matrix uniform (mat2, mat3, mat4, or WebGL2-only non-square variants) in a WebGL shader program
+ * Set a matrix uniform (mat2, mat3, mat4, or WebGL2 non-square variants) in a WebGL shader program
  *
  * **Parameters**
  * - `context` – Target WebGL rendering context (WebGL2 required for non-square matrices)
@@ -54,33 +54,33 @@ export interface UniformMatrixOptions extends BaseOptions {
  * ])
  * setUniformMatrix(context, program, { name: "uMat4", matrix: mat4, transpose: true })
  *
- * // WebGL2-only: mat2x3
+ * // WebGL2: mat2x3
  * const mat2x3 = new Float32Array([1,0,0, 0,1,0])
  * setUniformMatrix(gl2Context, program, { name: "uMat2x3", matrix: mat2x3 })
  *
- * // WebGL2-only: mat3x2
+ * // WebGL2: mat3x2
  * const mat3x2 = new Float32Array([1,0,0, 0,1,0])
  * setUniformMatrix(gl2Context, program, { name: "uMat3x2", matrix: mat3x2 })
  *
- * // WebGL2-only: mat2x4
+ * // WebGL2: mat2x4
  * const mat2x4 = new Float32Array([1,0,0,0, 0,1,0,0])
  * setUniformMatrix(gl2Context, program, { name: "uMat2x4", matrix: mat2x4 })
  *
- * // WebGL2-only: mat4x2
+ * // WebGL2: mat4x2
  * const mat4x2 = new Float32Array([1,0, 0,1, 0,0, 0,0])
  * setUniformMatrix(gl2Context, program, { name: "uMat4x2", matrix: mat4x2 })
  *
- * // WebGL2-only: mat3x4
+ * // WebGL2: mat3x4
  * const mat3x4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0])
  * setUniformMatrix(gl2Context, program, { name: "uMat3x4", matrix: mat3x4 })
  *
- * // WebGL2-only: mat4x3
+ * // WebGL2: mat4x3
  * const mat4x3 = new Float32Array([1,0,0, 0,1,0, 0,0,1, 0,0,0])
  * setUniformMatrix(gl2Context, program, { name: "uMat4x3", matrix: mat4x3 })
  * ```
  */
 export function setUniformMatrix(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram,
   options: UniformMatrixOptions
 ): void {
@@ -130,24 +130,36 @@ export function setUniformMatrix(
 
   // Dispatch to the correct WebGL function based on the uniform type
   switch (uniformInfo.type) {
-    // Square matrices (available in WebGL1 and WebGL2)
-    case context.FLOAT_MAT2: context.uniformMatrix2fv(location, transpose, matrix); break
-    case context.FLOAT_MAT3: context.uniformMatrix3fv(location, transpose, matrix); break
-    case context.FLOAT_MAT4: context.uniformMatrix4fv(location, transpose, matrix); break
+    // Square matrices (available in WebGL2)
+    case context.FLOAT_MAT2:
+      context.uniformMatrix2fv(location, transpose, matrix)
+      break
+    case context.FLOAT_MAT3:
+      context.uniformMatrix3fv(location, transpose, matrix)
+      break
+    case context.FLOAT_MAT4:
+      context.uniformMatrix4fv(location, transpose, matrix)
+      break
 
     // Non-square matrices (available only in WebGL2)
-    case (context as WebGL2RenderingContext).FLOAT_MAT2x3:
-      (context as WebGL2RenderingContext).uniformMatrix2x3fv(location, transpose, matrix); break
-    case (context as WebGL2RenderingContext).FLOAT_MAT3x2:
-      (context as WebGL2RenderingContext).uniformMatrix3x2fv(location, transpose, matrix); break
-    case (context as WebGL2RenderingContext).FLOAT_MAT2x4:
-      (context as WebGL2RenderingContext).uniformMatrix2x4fv(location, transpose, matrix); break
-    case (context as WebGL2RenderingContext).FLOAT_MAT4x2:
-      (context as WebGL2RenderingContext).uniformMatrix4x2fv(location, transpose, matrix); break
-    case (context as WebGL2RenderingContext).FLOAT_MAT3x4:
-      (context as WebGL2RenderingContext).uniformMatrix3x4fv(location, transpose, matrix); break
-    case (context as WebGL2RenderingContext).FLOAT_MAT4x3:
-      (context as WebGL2RenderingContext).uniformMatrix4x3fv(location, transpose, matrix); break
+    case context.FLOAT_MAT2x3:
+      context.uniformMatrix2x3fv(location, transpose, matrix)
+      break
+    case context.FLOAT_MAT3x2:
+      context.uniformMatrix3x2fv(location, transpose, matrix)
+      break
+    case context.FLOAT_MAT2x4:
+      context.uniformMatrix2x4fv(location, transpose, matrix)
+      break
+    case context.FLOAT_MAT4x2:
+      context.uniformMatrix4x2fv(location, transpose, matrix)
+      break
+    case context.FLOAT_MAT3x4:
+      context.uniformMatrix3x4fv(location, transpose, matrix)
+      break
+    case context.FLOAT_MAT4x3:
+      context.uniformMatrix4x3fv(location, transpose, matrix)
+      break
 
     // If the type is unsupported, handle the error
     default:

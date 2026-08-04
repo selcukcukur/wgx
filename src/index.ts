@@ -20,7 +20,68 @@ export { updateBufferPartial } from "./buffer/update-buffer-partial"
 export { resizeCanvas, type ResizeCanvasOptions } from "./canvas/resize-canvas"
 
 // Context
-export { canvasContext, type CanvasContextOptions } from "./context/canvas-context"
+export {
+  canvasContext,
+  type CanvasContextInput,
+  type CanvasContextOptions
+} from "./context/canvas-context"
+export { observeContext, type ContextLifecycleOptions } from "./context/context-lifecycle"
+
+// Framebuffer
+export {
+  createFramebuffer,
+  deleteFramebuffer,
+  withFramebuffer,
+  type FramebufferOptions,
+  type FramebufferResource
+} from "./framebuffer"
+
+// Program
+export {
+  createProgram,
+  createProgramFromSources,
+  deleteProgram,
+  linkProgram,
+  useProgram,
+  validateProgram,
+  type LinkProgramOptions,
+  type ProgramSourceOptions
+} from "./program"
+
+// Render
+export {
+  clear,
+  createRenderLoop,
+  draw,
+  setViewport,
+  type ClearOptions,
+  type DrawOptions,
+  type RenderLoop,
+  type RenderLoopFrame
+} from "./render"
+
+// Vertex Array
+export {
+  createVertexArray,
+  deleteVertexArray,
+  withVertexArray,
+  type VertexArrayOptions,
+  type VertexAttributeDescriptor
+} from "./vertex-array"
+
+// Texture
+export { createTexture2D, setTextureParameters, updateTexture, type TextureOptions } from "./texture"
+
+// Toolkit
+export {
+  createToolkit,
+  createToolkitFromCanvas,
+  type MeshAttributeOptions,
+  type MeshOptions,
+  type MeshResource,
+  type ToolkitResourceOptions,
+  type WebGL2Toolkit
+} from "./toolkit"
 
 // Uniform
 export {

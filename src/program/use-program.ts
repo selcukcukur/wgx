@@ -5,7 +5,7 @@ import { validateProgram } from "./validate-program"
  * Make a WebGL program the current active program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – WebGL rendering context (WebGL2)
  * - `program` – Program object created and linked with shaders
  * - `options` – Optional configuration
  *    - `strict` – Throw error if program is null or validation fails (default: false)
@@ -24,7 +24,7 @@ import { validateProgram } from "./validate-program"
  * ```
  */
 export function useProgram(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram | null,
   options: BaseOptions = {}
 ): void {

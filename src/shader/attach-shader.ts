@@ -5,7 +5,7 @@ import { handleError } from "../utility/handle-error"
  * Attach a compiled shader to a WebGL program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – WebGL rendering context (WebGL2)
  * - `program` – Target WebGL program
  * - `shader` – Compiled shader to attach
  * - `options` – Optional configuration
@@ -27,7 +27,7 @@ import { handleError } from "../utility/handle-error"
  * ```
  */
 export function attachShader(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram | null,
   shader: WebGLShader | null,
   options: BaseOptions = {}

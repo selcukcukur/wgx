@@ -45,7 +45,7 @@ export interface CompileShaderOptions extends BaseOptions {
  * ```
  */
 export function compileShader(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   options: CompileShaderOptions
 ): WebGLShader | null {
   const { source, type, strict = false } = options

@@ -5,7 +5,7 @@ import { handleError } from "../utility/handle-error"
  * Detach a shader from a WebGL program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2 only)
+ * - `context` – WebGL rendering context (WebGL2)
  * - `program` – Target WebGL program
  * - `shader` – Shader to detach
  * - `options` – Optional configuration

@@ -5,7 +5,7 @@ import { handleError } from "../utility/handle-error"
  * Delete a WebGL shader object and free GPU resources
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – WebGL rendering context (WebGL2)
  * - `shader` – Shader object to delete
  * - `options` – Optional configuration
  *    - `strict` – Throw error if shader is null or deletion fails (default: false)
@@ -20,7 +20,7 @@ import { handleError } from "../utility/handle-error"
  * ```
  */
 export function deleteShader(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   shader: WebGLShader | null,
   options: BaseOptions = {}
 ): void {

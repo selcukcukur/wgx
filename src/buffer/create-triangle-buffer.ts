@@ -5,7 +5,7 @@ import { createBuffer } from "./create-buffer"
  * Create a buffer for a full‑screen triangle
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `position` – Attribute location index for vertex positions
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer cannot be created (default: false)
@@ -13,7 +13,7 @@ import { createBuffer } from "./create-buffer"
  * **Notes**
  * - Produces 3 vertices that cover the entire screen
  * - No index buffer is required; this is drawn directly with `context.drawArrays`
- * - Compatible with both WebGL1 and WebGL2 contexts
+ * - Compatible with WebGL2 contexts
  *
  * **Usage**
  * ```ts
@@ -27,7 +27,7 @@ import { createBuffer } from "./create-buffer"
  * ```
  */
 export function createTriangleBuffer(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   position: number,
   options: BaseOptions = {}
 ): WebGLBuffer | null {

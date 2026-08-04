@@ -11,7 +11,7 @@ export interface LinkProgramOptions extends BaseOptions {
  * Attach shaders, link, and validate a WebGL program
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `program` – Program object created with `createProgram`
  * - `options` – Program configuration
  *    - `vertexShader` – Compiled vertex shader
@@ -33,7 +33,7 @@ export interface LinkProgramOptions extends BaseOptions {
  * ```
  */
 export function linkProgram(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram | null,
   options: LinkProgramOptions
 ): boolean {

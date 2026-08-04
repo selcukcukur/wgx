@@ -68,7 +68,7 @@ export interface Uniform3Options extends BaseOptions {
  * ```
  */
 export function setUniform3(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram,
   options: Uniform3Options
 ): void {

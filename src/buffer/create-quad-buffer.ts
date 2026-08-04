@@ -5,7 +5,7 @@ import { createBuffer } from "./create-buffer"
  * Create a buffer for a full‑screen quad
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `position` – Attribute location index for vertex positions
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer cannot be created (default: false)
@@ -13,7 +13,7 @@ import { createBuffer } from "./create-buffer"
  * **Notes**
  * - Produces 4 vertices covering the entire screen
  * - Can be drawn directly with `context.drawArrays` (triangle strip) or with `context.drawElements` using an index buffer
- * - Works in both WebGL1 and WebGL2 contexts
+ * - Works in WebGL2 contexts
  *
  * **Usage**
  * ```ts
@@ -32,7 +32,7 @@ import { createBuffer } from "./create-buffer"
  * ```
  */
 export function createQuadBuffer(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   position: number,
   options: BaseOptions = {}
 ): WebGLBuffer | null {

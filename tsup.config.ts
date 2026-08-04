@@ -1,7 +1,7 @@
 import { defineConfig, Options } from "tsup"
 
 export default defineConfig((options: Options) => ({
-  entry       : ["src/**/*.ts"],  // All source files
+  entry       : ["src/index.ts", "src/*/index.ts"], // Public package entry points
   format      : ["esm", "cjs"],   // Build both ESM and CommonJS
   dts         : true,             // Generate type declarations
   minify      : true,             // Minify output
@@ -10,6 +10,9 @@ export default defineConfig((options: Options) => ({
   splitting   : true,             // Enable code splitting for ESM
   treeshake   : true,             // Remove unused code
   sourcemap   : true,             // Generate source maps for debugging
+  outExtension({ format }) {
+    return { js: format === "cjs" ? ".cjs" : ".mjs" }
+  },
   esbuildOptions(options) {
     // Customize esbuild directly
     options.keepNames = true  // Preserve function/class names

@@ -5,7 +5,7 @@ import { handleError } from "../utility/handle-error"
  * Validate a linked WebGL program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – WebGL rendering context (WebGL2)
  * - `program` – Program object to validate
  * - `options` – Optional configuration
  *    - `strict` – Throw error if validation fails (default: false)
@@ -20,7 +20,7 @@ import { handleError } from "../utility/handle-error"
  * ```
  */
 export function validateProgram(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram | null,
   options: BaseOptions = {}
 ): boolean {

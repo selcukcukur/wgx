@@ -1,5 +1,6 @@
 # Ignore : Dependencies
 node_modules/
+.pnpm-store/
 
 # Ignore : Debug
 *.log

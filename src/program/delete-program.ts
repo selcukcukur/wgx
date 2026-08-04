@@ -5,7 +5,7 @@ import { handleError } from "../utility/handle-error"
  * Delete a WebGL program object and free GPU resources
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – WebGL rendering context (WebGL2)
  * - `program` – Program object to delete
  * - `options` – Optional configuration
  *    - `strict` – Throw error if program is null (default: false)
@@ -20,7 +20,7 @@ import { handleError } from "../utility/handle-error"
  * ```
  */
 export function deleteProgram(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram | null,
   options: BaseOptions = {}
 ): void {

@@ -1,4 +1,6 @@
-export interface TextureOptions extends WebGLTexture {
+import type { BaseOptions } from "../option"
+
+export interface TextureOptions extends BaseOptions {
   internalFormat?: number
   format?: number
   type?: number
@@ -13,16 +15,16 @@ export interface TextureOptions extends WebGLTexture {
  * Create and initialize a 2D texture
  *
  * **Parameters**
- * - `gl` – Target WebGL rendering context
+ * - `context` – Target WebGL rendering context
  * - `image` – Source image (HTMLImageElement, HTMLCanvasElement, HTMLVideoElement, HTMLCanvasElement, etc.)
  * - `options` – Optional texture configuration:
- *   - `internalFormat` – Internal format (default: `gl.RGBA`)
- *   - `format` – Format (default: `gl.RGBA`)
- *   - `type` – Data type (default: `gl.UNSIGNED_BYTE`)
- *   - `wrapS` – Horizontal wrapping mode (default: `gl.CLAMP_TO_EDGE`)
- *   - `wrapT` – Vertical wrapping mode (default: `gl.CLAMP_TO_EDGE`)
- *   - `minFilter` – Minification filter (default: `gl.LINEAR`)
- *   - `magFilter` – Magnification filter (default: `gl.LINEAR`)
+ *   - `internalFormat` – Internal format (default: `context.RGBA`)
+ *   - `format` – Format (default: `context.RGBA`)
+ *   - `type` – Data type (default: `context.UNSIGNED_BYTE`)
+ *   - `wrapS` – Horizontal wrapping mode (default: `context.CLAMP_TO_EDGE`)
+ *   - `wrapT` – Vertical wrapping mode (default: `context.CLAMP_TO_EDGE`)
+ *   - `minFilter` – Minification filter (default: `context.LINEAR`)
+ *   - `magFilter` – Magnification filter (default: `context.LINEAR`)
  *   - `generateMipmap` – Whether to generate mipmaps (default: `false`)
  *
  * **Usage**
@@ -31,53 +33,58 @@ export interface TextureOptions extends WebGLTexture {
  * // uniform sampler2D uTexture;
  *
  * // Load an image and create a texture with default parameters
- * const texture = createTexture2D(gl, image)
+ * const texture = createTexture2D(context, image)
  *
  * // Or customize parameters (e.g. repeat wrapping and mipmaps)
- * const texture = createTexture2D(gl, image, {
- *   wrapS: gl.REPEAT,
- *   wrapT: gl.REPEAT,
- *   minFilter: gl.LINEAR_MIPMAP_LINEAR,
+ * const texture = createTexture2D(context, image, {
+ *   wrapS: context.REPEAT,
+ *   wrapT: context.REPEAT,
+ *   minFilter: context.LINEAR_MIPMAP_LINEAR,
  *   generateMipmap: true
  * })
  *
  * // Bind texture to unit 0 and assign sampler
- * gl.activeTexture(gl.TEXTURE0)
- * gl.bindTexture(gl.TEXTURE_2D, texture)
- * setUniformSampler(gl, program, "uTexture", 0)
+ * context.activeTexture(context.TEXTURE0)
+ * context.bindTexture(context.TEXTURE_2D, texture)
+ * setUniformSampler(context, program, "uTexture", 0)
  * ```
  */
 export function createTexture2D(
-  gl: WebGLRenderingContext | WebGL2RenderingContext,
-  image: TexImageSource,
+  context: WebGL2RenderingContext,
+  image: TexImageSource | null,
   options: TextureOptions = {}
-): WebGLTexture {
+): WebGLTexture | null {
   const {
-    internalFormat = gl.RGBA,
-    format = gl.RGBA,
-    type = gl.UNSIGNED_BYTE,
-    wrapS = gl.CLAMP_TO_EDGE,
-    wrapT = gl.CLAMP_TO_EDGE,
-    minFilter = gl.LINEAR,
-    magFilter = gl.LINEAR,
-    generateMipmap = false
+    internalFormat = context.RGBA,
+    format = context.RGBA,
+    type = context.UNSIGNED_BYTE,
+    wrapS = context.CLAMP_TO_EDGE,
+    wrapT = context.CLAMP_TO_EDGE,
+    minFilter = context.LINEAR,
+    magFilter = context.LINEAR,
+    generateMipmap = false,
+    strict = false
   } = options
 
-  const texture = gl.createTexture()
-  if (!texture) throw new Error("Failed to create texture")
-
-  gl.bindTexture(gl.TEXTURE_2D, texture)
-  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, format, type, image)
-
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapT)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, magFilter)
-
-  if (generateMipmap) {
-    gl.generateMipmap(gl.TEXTURE_2D)
+  const texture = context.createTexture()
+  if (!texture) {
+    if (strict) throw new Error("Failed to create texture")
+    return null
   }
 
-  gl.bindTexture(gl.TEXTURE_2D, null)
+  context.bindTexture(context.TEXTURE_2D, texture)
+  if (image) context.texImage2D(context.TEXTURE_2D, 0, internalFormat, format, type, image)
+  else context.texImage2D(context.TEXTURE_2D, 0, internalFormat, 1, 1, 0, format, type, new Uint8Array([0, 0, 0, 0]))
+
+  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_WRAP_S, wrapS)
+  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_WRAP_T, wrapT)
+  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_MIN_FILTER, minFilter)
+  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_MAG_FILTER, magFilter)
+
+  if (generateMipmap) {
+    context.generateMipmap(context.TEXTURE_2D)
+  }
+
+  context.bindTexture(context.TEXTURE_2D, null)
   return texture
 }

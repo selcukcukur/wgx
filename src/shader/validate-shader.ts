@@ -28,7 +28,7 @@ import { handleError } from "../utility/handle-error"
  * ```
  */
 export function validateShader(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   shader: WebGLShader | null,
   options: BaseOptions = {}
 ): boolean {

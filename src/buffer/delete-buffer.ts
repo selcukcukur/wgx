@@ -4,7 +4,7 @@ import type { BaseOptions } from "../option"
  * Delete a WebGL buffer and free GPU memory
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `buffer` – Buffer object to delete
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer deletion fails (default: false)
@@ -12,7 +12,7 @@ import type { BaseOptions } from "../option"
  * **Notes**
  * - Frees GPU memory associated with the buffer
  * - Always call this when a buffer is no longer needed to avoid memory leaks
- * - Compatible with both WebGL1 and WebGL2 contexts
+ * - Compatible with WebGL2 contexts
  *
  * **Usage**
  * ```ts
@@ -28,7 +28,7 @@ import type { BaseOptions } from "../option"
  * ```
  */
 export function deleteBuffer(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   buffer: WebGLBuffer | null,
   options: BaseOptions = {}
 ): void {

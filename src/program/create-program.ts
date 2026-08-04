@@ -5,7 +5,7 @@ import { handleError } from "../utility/handle-error"
  * Create a new WebGL program object
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `options` – Optional configuration
  *    - `strict` – Throw error if creation fails (default: false)
  *
@@ -29,7 +29,7 @@ import { handleError } from "../utility/handle-error"
  * ```
  */
 export function createProgram(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   options: BaseOptions = {}
 ): WebGLProgram | null {
   const { strict = false } = options

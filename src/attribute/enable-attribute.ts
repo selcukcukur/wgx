@@ -16,7 +16,7 @@ export interface EnableAttributeOptions extends BaseOptions {
  * Enable a vertex attribute
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `program` – Linked shader program
  * - `options` – Attribute enabling configuration
  *    - `name` – Attribute name in the shader
@@ -32,7 +32,7 @@ export interface EnableAttributeOptions extends BaseOptions {
  * ```
  */
 export function enableAttribute(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram,
   options: EnableAttributeOptions
 ): void {

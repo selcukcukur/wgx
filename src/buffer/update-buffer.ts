@@ -4,7 +4,7 @@ import type { BufferOptions } from "./create-buffer"
  * Update an existing WebGL buffer with new data
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `buffer` – Existing buffer to update
  * - `options` – Buffer configuration
  *    - `target` – Buffer target (e.g. `context.ARRAY_BUFFER`)
@@ -16,7 +16,7 @@ import type { BufferOptions } from "./create-buffer"
  * - Uses `context.bufferData`, which **replaces the entire buffer contents**
  * - The buffer may be reallocated on the GPU, so it’s less efficient for small changes
  * - Use this when you want to completely reset or resize the buffer
- * - Compatible with both WebGL1 and WebGL2 contexts
+ * - Compatible with WebGL2 contexts
  *
  * **Usage**
  * ```ts
@@ -44,7 +44,7 @@ import type { BufferOptions } from "./create-buffer"
  * ```
  */
 export function updateBuffer(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   buffer: WebGLBuffer,
   options: BufferOptions
 ): void {

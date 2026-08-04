@@ -2,79 +2,79 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Configuration options for creating a WebGL context
+
+ * * Configuration options for creating a WebGL2 context
+
  */
-export interface CanvasContextOptions extends WebGLContextAttributes, BaseOptions {
+export interface CanvasContextOptions extends WebGLContextAttributes, BaseOptions {}
+
+/**
+
+ * * Object-style configuration for creating a WebGL2 context
+
+ */
+export interface CanvasContextInput {
   /**
-   * Attempt to create a WebGL2 context first, fallback to WebGL1 if unavailable
-   *
-   * @default false
+   * * Canvas that owns the WebGL2 drawing buffer
    */
-  webGL2?: boolean
+  canvas: HTMLCanvasElement
+
+  /**
+
+   * * Context attributes and error-handling behavior
+
+   */
+  options?: CanvasContextOptions
 }
 
 /**
- * Safely obtain a WebGL rendering context from a canvas element
+ * Safely obtain a WebGL2 rendering context from a canvas element
  *
  * **Parameters**
- * - `canvas` – Target canvas element to initialize WebGL on
- * - `options` – Optional canvas context options (extends WebGL context attributes)
+ * - `canvas` – Target canvas element to initialize WebGL2 on
+ * - `options` – Optional context configuration
  *    - `*` – Inherits all standard WebGL context attributes
- *    - `webGL2` – Attempt to create a WebGL2 context first, fallback to WebGL1 if unavailable (default: false)
- *    - `strict` – Throw error if WebGL cannot be created (default: false)
+ *    - `strict` – Throw error if WebGL2 cannot be created (default: false)
  *
  * **Usage**
  * ```ts
- * // Silent mode (default): returns null if WebGL cannot be created
- * const ctxDefault = canvasContext(canvas)
+ * // Silent mode (default): returns null if WebGL2 cannot be created
+ * const context = canvasContext(canvas)
  *
- * // Strict mode: throws an error if WebGL cannot be created
- * const ctxStrict = canvasContext(canvas, { strict: true })
+ * // Strict mode: throws an error if WebGL2 cannot be created
+ * const context = canvasContext(canvas, { antialias: true, strict: true })
  *
- * // Custom options
- * const ctxCustom = canvasContext(canvas, { antialias: false, depth: false })
- *
- * // Try WebGL2 first, fallback to WebGL1
- * const ctxWebGL2 = canvasContext(canvas, { webGL2: true })
+ * // Object-style call
+ * const glFromObject = canvasContext({ canvas, options: { alpha: false } })
  * ```
  */
+export function canvasContext(input: CanvasContextInput): WebGL2RenderingContext | null
+export function canvasContext(canvas: HTMLCanvasElement, options?: CanvasContextOptions): WebGL2RenderingContext | null
 export function canvasContext(
-  canvas: HTMLCanvasElement,
-  options: CanvasContextOptions = {}
-): WebGLRenderingContext | WebGL2RenderingContext | null {
-  // Extract options: webGL2 flag, strict mode, and other context attributes
-  const {
-    webGL2 = false,
-    strict = false,
-    ...attributes
-  } = options
+  input: HTMLCanvasElement | CanvasContextInput,
+  legacyOptions: CanvasContextOptions = {}
+): WebGL2RenderingContext | null {
+  const wrapped = "canvas" in input
+  const canvas = wrapped ? input.canvas : input
+  const options = wrapped ? input.options ?? {} : legacyOptions
+  const { strict = false, ...attributes } = options
 
-  // Define the context variable (can be WebGL1 or WebGL2)
-  let context: WebGLRenderingContext | WebGL2RenderingContext | null = null
+  // Request a WebGL2 context using the provided context attributes
+  const context = canvas.getContext("webgl2", attributes)
 
-  // If webGL2 is requested, try to get a WebGL2 context first
-  if (webGL2) {
-    context = canvas.getContext("webgl2", attributes) as WebGL2RenderingContext | null
-  }
-
-  // If WebGL2 is not available, fall back to WebGL1
-  if (!context) {
-    context = canvas.getContext("webgl", attributes)
-  }
-
-  // If no context was created, delegate to centralized error handler
+  // Delegate failure handling to the centralized error helper
   if (!context) {
     handleError({
       subject : "webgl",
       context : {
         action  : "initialization",
-        result  : "Failed to initialize WebGL context.",
-        details : "This browser or device may not support WebGL, or the provided context attributes are not compatible."
+        result  : "Failed to initialize WebGL2 context.",
+        details : "This browser, device, or context configuration does not support WebGL2."
       },
-      strict  : strict
+      strict
     })
   }
 
-  // Return the created context (or null if not available)
+  // Return the created WebGL2 context or null in silent mode
   return context
 }

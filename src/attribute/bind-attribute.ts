@@ -43,14 +43,14 @@ export interface BindAttributeOptions extends BaseOptions {
   normalize?: boolean
 
   /**
-   * Divisor for instanced rendering (WebGL2 only)
+   * Divisor for instanced rendering (WebGL2)
    *
    * @default 0
    */
   divisor?: number
 
   /**
-   * Use integer attribute binding (WebGL2 only)
+   * Use integer attribute binding (WebGL2)
    *
    * @default false
    */
@@ -61,7 +61,7 @@ export interface BindAttributeOptions extends BaseOptions {
  * Bind a vertex attribute to the currently bound buffer
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `program` – Linked shader program
  * - `options` – Attribute binding configuration
  *    - `name` – Attribute name in the shader (e.g. "aPosition")
@@ -70,14 +70,14 @@ export interface BindAttributeOptions extends BaseOptions {
  *    - `stride` – Byte offset between consecutive attributes (optional, default: 0)
  *    - `offset` – Byte offset of the first component (optional, default: 0)
  *    - `strict` – Throw error if attribute is not found (optional, default: false)
- *    - `normalize` – Normalize integer data values to [0,1] or [-1,1] (optional, default: false, WebGL1 & WebGL2)
- *    - `divisor` – Divisor for instanced rendering (optional, default: 0, WebGL2 only)
- *    - `integer` – Use integer attribute binding (`vertexAttribIPointer`) instead of float (optional, default: false, WebGL2 only)
+ *    - `normalize` – Normalize integer data values to [0,1] or [-1,1] (optional, default: false, WebGL2)
+ *    - `divisor` – Divisor for instanced rendering (optional, default: 0, WebGL2)
+ *    - `integer` – Use integer attribute binding (`vertexAttribIPointer`) instead of float (optional, default: false, WebGL2)
  *
  * **Usage**
  * ```ts
  * // Vertex shader example:
- * // attribute vec3 aPosition;
+ * // in vec3 aPosition;
  *
  * // Bind the "aPosition" attribute to a buffer (float attribute)
  * bindAttribute(context, program, { name: "aPosition", size: 3, type: context.FLOAT })
@@ -98,7 +98,7 @@ export interface BindAttributeOptions extends BaseOptions {
  *   normalize: true
  * })
  *
- * // Integer attribute binding (WebGL2 only)
+ * // Integer attribute binding (WebGL2)
  * // attribute ivec4 aBoneIDs;
  * bindAttribute(context, program, {
  *   name: "aBoneIDs",
@@ -107,7 +107,7 @@ export interface BindAttributeOptions extends BaseOptions {
  *   integer: true
  * })
  *
- * // Instanced rendering (WebGL2 only)
+ * // Instanced rendering (WebGL2)
  * bindAttribute(context, program, {
  *   name: "aOffset",
  *   size: 2,
@@ -117,7 +117,7 @@ export interface BindAttributeOptions extends BaseOptions {
  * ```
  */
 export function bindAttribute(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram,
   options: BindAttributeOptions
 ): void {
@@ -148,7 +148,7 @@ export function bindAttribute(
     let isIntegerAttribute = false
 
     if (attributeInfo) {
-      // Always safe: check for signed integer types (available in WebGL1 & WebGL2)
+      // Always safe: check for signed integer types (available in WebGL2)
       if (
         attributeInfo.type === context.INT ||
         attributeInfo.type === context.INT_VEC2 ||

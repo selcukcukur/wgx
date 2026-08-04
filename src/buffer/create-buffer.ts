@@ -27,7 +27,7 @@ export interface BufferOptions extends BaseOptions {
  * Create a generic WebGL buffer and upload data
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `options` – Buffer configuration
  *    - `target` – Buffer target (`ARRAY_BUFFER` or `ELEMENT_ARRAY_BUFFER`)
  *    - `data` – Vertex or index data (typed array)
@@ -65,7 +65,7 @@ export interface BufferOptions extends BaseOptions {
  * ```
  */
 export function createBuffer(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   options: BufferOptions
 ): WebGLBuffer | null {
   // Extract configuration parameters from options

@@ -5,14 +5,14 @@ import { createBuffer } from "./create-buffer"
  * Create an index buffer for a full‑screen quad
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL1 or WebGL2)
+ * - `context` – Target WebGL rendering context (WebGL2)
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer cannot be created (default: false)
  *
  * **Notes**
  * - Works together with `createQuadBuffer` (vertex positions)
  * - Produces 6 indices (2 triangles × 3 vertices)
- * - Compatible with both WebGL1 and WebGL2 contexts
+ * - Compatible with WebGL2 contexts
  *
  * **Usage**
  * ```ts
@@ -27,7 +27,7 @@ import { createBuffer } from "./create-buffer"
  * ```
  */
 export function createQuadIndexBuffer(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   options: BaseOptions = {}
 ): WebGLBuffer | null {
   const { strict = false } = options

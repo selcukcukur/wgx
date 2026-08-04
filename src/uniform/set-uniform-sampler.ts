@@ -47,7 +47,7 @@ export interface UniformSamplerOptions extends BaseOptions {
  * ```
  */
 export function setUniformSampler(
-  context: WebGLRenderingContext | WebGL2RenderingContext,
+  context: WebGL2RenderingContext,
   program: WebGLProgram,
   options: UniformSamplerOptions
 ): void {

@@ -1,5 +1,211 @@
 # WebGL
 
+A dependency-free, tree-shakable TypeScript toolkit for building WebGL2 render pipelines without hiding the underlying API.
+
+## Installation
+
+```bash
+pnpm add @obvia/webgl
+```
+
+## Quick Start
+
+```ts
+import { createToolkitFromCanvas, resizeCanvas } from "@obvia/webgl"
+
+const canvas = document.querySelector("canvas")!
+resizeCanvas(canvas)
+const toolkit = createToolkitFromCanvas(canvas, {
+  antialias: true,
+  powerPreference: "high-performance",
+  strict: true
+})!
+const { context } = toolkit
+
+const program = toolkit.createProgram({
+  vertex: `#version 300 es
+    in vec2 aPosition;
+    void main() { gl_Position = vec4(aPosition, 0.0, 1.0); }`,
+  fragment: `#version 300 es
+    precision mediump float;
+    out vec4 fragmentColor;
+    void main() { fragmentColor = vec4(0.12, 0.55, 1.0, 1.0); }`,
+  attributes: { aPosition: 0 }
+})
+const mesh = toolkit.createMesh({
+  attributes: [{
+    location: 0,
+    size: 2,
+    type: context.FLOAT,
+    data: new Float32Array([-1, -1, 1, -1, 0, 1])
+  }],
+  count: 3
+})
+
+context.useProgram(program)
+toolkit.setViewport()
+toolkit.clear({ color: [0.02, 0.03, 0.05, 1], depth: 1 })
+toolkit.drawMesh(mesh)
+
+// Delete every resource created by the toolkit
+toolkit.dispose()
+```
+
+## Design
+
+- **Direct:** helpers return native WebGL resources and accept native constants.
+- **Safe:** fallible creators return `null`; `strict: true` produces actionable errors.
+- **Modular:** import from the package root or subpaths such as `@obvia/webgl/framebuffer`.
+- **Portable:** WebGL2 is the baseline and every helper uses native WebGL2 capabilities.
+- **Tree-shakable:** every API is a named ESM/CJS export with no runtime dependencies.
+
+## API Overview
+
+| Module | Purpose |
+| --- | --- |
+| Attribute | Attribute lookup, binding, enable/disable and instancing |
+| Buffer | Generic uploads, partial updates and primitive geometry |
+| Canvas | DPR-aware resizing |
+| Context | WebGL2 creation and context-loss lifecycle |
+| Framebuffer | Texture-backed offscreen render targets |
+| Program | Program creation, linking, validation and source pipeline |
+| Render | Clear, viewport, indexed and instanced draw calls |
+| Shader | Shader creation, compilation, validation and cleanup |
+| Texture | 2D texture creation, updates and sampler parameters |
+| Toolkit | High-level setup, resource tracking, rendering and cleanup |
+| Uniform | Scalars, vectors, matrices, samplers and WebGL2 buffers |
+| Vertex Array | Attribute layouts, index bindings and scoped VAO state |
+
+## Toolkit
+
+The high-level toolkit removes repeated context arguments, buffer targets, strict flags, and manual cleanup while keeping native WebGL2 resources accessible.
+
+### API
+
+#### createToolkit
+Creates a high-level toolkit for an existing WebGL2 context.
+
+- `context` – Target WebGL2 rendering context
+
+```ts
+const toolkit = createToolkit(context)
+```
+
+#### createToolkitFromCanvas
+Creates a WebGL2 context and toolkit directly from a canvas element.
+
+- `canvas` – Target canvas element
+- `options` – Standard WebGL2 context attributes
+    - `strict` – Throw error if WebGL2 cannot be created (default: false)
+
+```ts
+const toolkit = createToolkitFromCanvas(canvas, {
+  antialias: true,
+  powerPreference: "high-performance",
+  strict: true
+})
+```
+
+#### createVertexBuffer
+Creates and tracks an `ARRAY_BUFFER` without repeating the target or strict flag.
+
+- `data` – Vertex buffer data
+- `options` – Optional buffer configuration
+    - `usage` – Buffer usage hint (default: `STATIC_DRAW`)
+
+```ts
+const positionBuffer = toolkit.createVertexBuffer(positions)
+```
+
+#### createIndexBuffer
+Creates and tracks an `ELEMENT_ARRAY_BUFFER`.
+
+```ts
+const indexBuffer = toolkit.createIndexBuffer(indices)
+```
+
+#### createMesh
+Creates vertex buffers, an optional index buffer, and a vertex array as one drawable resource.
+
+- `options` – Mesh configuration
+    - `attributes` – Vertex attribute layouts and typed data
+        - `location` – Shader attribute location
+        - `size` – Number of components per vertex
+        - `type` – Component data type
+        - `data` – Typed vertex data
+        - `stride` – Byte distance between vertices (default: 0)
+        - `offset` – First component byte offset (default: 0)
+        - `integer` – Use integer attribute binding (default: false)
+        - `divisor` – Instancing divisor (default: 0)
+    - `count` – Number of vertices or indices to draw
+    - `indices` – Optional typed index data
+    - `indexType` – Optional index component type
+    - `indexUsage` – Index buffer usage hint (default: `STATIC_DRAW`)
+
+```ts
+const mesh = toolkit.createMesh({
+  attributes: [{
+    location: 0,
+    size: 3,
+    type: context.FLOAT,
+    data: positions
+  }],
+  indices,
+  indexType: context.UNSIGNED_SHORT,
+  count: indices.length
+})
+```
+
+#### drawMesh
+Binds and draws a toolkit mesh without repeating its vertex array, count, or index type.
+
+```ts
+toolkit.drawMesh(mesh)
+toolkit.drawMesh(mesh, { mode: context.LINES, instances: 10 })
+```
+
+#### createProgram
+Compiles, links, validates, and tracks a program from vertex and fragment sources.
+
+```ts
+const program = toolkit.createProgram({
+  vertex: vertexSource,
+  fragment: fragmentSource,
+  attributes: { aPosition: 0 }
+})
+```
+
+#### createTexture
+Creates and tracks a configured 2D texture.
+
+#### createFramebuffer
+Creates and tracks a texture-backed framebuffer.
+
+#### createVertexArray
+Creates and tracks a WebGL2 vertex array.
+
+#### withFramebuffer
+Executes a scoped framebuffer render pass and restores framebuffer and viewport state.
+
+#### withVertexArray
+Executes work with a scoped vertex array binding.
+
+#### clear
+Clears attachments without repeating the context argument.
+
+#### draw
+Issues array, indexed, or instanced drawing without repeating the context argument.
+
+#### setViewport
+Uses drawing-buffer dimensions by default or accepts explicit dimensions.
+
+#### dispose
+Deletes every buffer, program, texture, framebuffer, renderbuffer, and vertex array created by the toolkit. Calling `dispose` more than once is safe.
+
+```ts
+toolkit.dispose()
+```
+
 ## Attribute
 
 This section documents the helper functions for managing vertex attributes, including binding, enabling, disabling, and validating
@@ -9,7 +215,7 @@ This section documents the helper functions for managing vertex attributes, incl
 #### bindAttribute
 Binds a vertex attribute to the currently bound buffer and defines how data is read.
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Attribute binding configuration
     - `name` – Attribute name in the shader (e.g. `"aPosition"`)
@@ -18,13 +224,13 @@ Binds a vertex attribute to the currently bound buffer and defines how data is r
     - `stride` – Byte offset between consecutive attributes (default: 0)
     - `offset` – Byte offset of the first component (default: 0)
     - `strict` – Throw error if attribute is not found (default: false)
-    - `normalize` – Normalize integer data values to [0,1] or [-1,1] (default: false, WebGL1 & WebGL2)
+    - `normalize` – Normalize integer data values to [0,1] or [-1,1] (default: false, WebGL2)
     - `divisor` – Divisor for instanced rendering (default: 0, WebGL2 only)
     - `integer` – Use integer attribute binding (`vertexAttribIPointer`) instead of float (default: false, WebGL2 only)
 
 ```ts
 // Vertex shader example:
-// attribute vec3 aPosition;
+// in vec3 aPosition;
 
 // Bind the "aPosition" attribute to a buffer (float attribute)
 bindAttribute(context, program, { name: "aPosition", size: 3, type: context.FLOAT })
@@ -66,7 +272,7 @@ bindAttribute(context, program, {
 #### disableAttribute
 Disables a vertex attribute in the currently linked shader program.
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Attribute disabling configuration
     - `name` – Attribute name in the shader (e.g. `"aTexCoord"`)
@@ -86,7 +292,7 @@ disableAttribute(context, program, {
 #### enableAttribute
 Enables a vertex attribute in the currently linked shader program.
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Attribute enabling configuration
     - `name` – Attribute name in the shader (e.g. `"aPosition"`)
@@ -106,7 +312,7 @@ enableAttribute(context, program, {
 #### validateAttribute
 Validates a vertex attribute by checking its location in the linked shader program.
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Validation configuration
     - `name` – Attribute name in the shader (e.g. `"aPosition"`)
@@ -395,24 +601,23 @@ Safely obtain a WebGL rendering context from a canvas element.
 - `canvas` – Target canvas element to initialize WebGL on
 - `options` – Optional configuration (extends WebGL context attributes)
   - `strict` – Throw error if WebGL cannot be created (default: false)
-  - `webGL2` – Attempt to create a WebGL2 context first, fallback to WebGL1 (default: false)
   - `*` – Inherits all standard WebGL context attributes
 
 ```ts
 // Silent mode (default): returns null if WebGL cannot be created
-const ctxDefault = canvasContext(canvas)
+const contextDefault = canvasContext(canvas)
 
 // Strict mode: throws an error if WebGL cannot be created
-const ctxStrict = canvasContext(canvas, { strict: true })
+const contextStrict = canvasContext(canvas, { strict: true })
 
 // Custom options (disable antialias, depth buffer)
-const ctxCustom = canvasContext(canvas, { antialias: false, depth: false })
+const contextCustom = canvasContext(canvas, { antialias: false, depth: false })
 
-// Try WebGL2 first, fallback to WebGL1
-const ctxWebGL2 = canvasContext(canvas, { webGL2: true })
+// Create a WebGL2 context
+const context = canvasContext(canvas)
 
-if (!ctxDefault) {
-  // Handle fallback manually if needed
+if (!contextDefault) {
+  // Handle unavailable WebGL2 support
 }
 ```
 
@@ -463,7 +668,7 @@ simplifies error management with optional strict mode.
 #### setUniform1
 Sets a single‑component uniform (float, int, boolean, or array).
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -494,7 +699,7 @@ setUniform1(context, program, { name: "uMissing", value: 0, strict: true })
 #### setUniform2
 Sets a two‑component uniform (vec2).
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -544,7 +749,7 @@ setUniform2(context, program, {
 #### setUniform3
 Sets a three‑component uniform (vec3).
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -594,7 +799,7 @@ setUniform3(context, program, {
 #### setUniform4
 Sets a four‑component uniform (vec4).
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -641,10 +846,10 @@ setUniform4(context, program, {
 ```
 
 
-#### setUniformBlock (WebGL2‑only)
+#### setUniformBlock (WebGL2)
 Binds a uniform block to a binding point in a WebGL2 shader program.
 
-- `context` – WebGL2 rendering context (not supported in WebGL1)
+- `context` – WebGL2 rendering context
 - `program` – Linked shader program
 - `options` – Uniform block configuration
     - `name` – Uniform block name in the shader
@@ -667,10 +872,10 @@ setUniformBlock(context, program, {
 ```
 
 
-#### setUniformBuffer (WebGL2‑only)
+#### setUniformBuffer (WebGL2)
 Binds a buffer to a uniform binding point in a WebGL2 shader program.
 
-- `context` – WebGL2 rendering context (not supported in WebGL1)
+- `context` – WebGL2 rendering context
 - `options` – Uniform buffer configuration
     - `buffer` – WebGLBuffer to bind
     - `index` – Binding point index
@@ -698,7 +903,7 @@ setUniformBuffer(context, {
 
 
 #### setUniformMatrix
-Sets matrix uniforms (mat2, mat3, mat4, and WebGL2‑only non‑square variants).
+Sets matrix uniforms (mat2, mat3, mat4, and WebGL2 non‑square variants).
 
 - `context` – WebGL rendering context (WebGL2 required for non‑square matrices)
 - `program` – Linked shader program
@@ -726,27 +931,27 @@ const mat4 = new Float32Array([
 ])
 setUniformMatrix(context, program, { name: "uMat4", matrix: mat4, transpose: true })
 
-// WebGL2‑only: mat2x3
+// WebGL2: mat2x3
 const mat2x3 = new Float32Array([1,0,0, 0,1,0])
 setUniformMatrix(gl2Context, program, { name: "uMat2x3", matrix: mat2x3 })
 
-// WebGL2‑only: mat3x2
+// WebGL2: mat3x2
 const mat3x2 = new Float32Array([1,0,0, 0,1,0])
 setUniformMatrix(gl2Context, program, { name: "uMat3x2", matrix: mat3x2 })
 
-// WebGL2‑only: mat2x4
+// WebGL2: mat2x4
 const mat2x4 = new Float32Array([1,0,0,0, 0,1,0,0])
 setUniformMatrix(gl2Context, program, { name: "uMat2x4", matrix: mat2x4 })
 
-// WebGL2‑only: mat4x2
+// WebGL2: mat4x2
 const mat4x2 = new Float32Array([1,0, 0,1, 0,0, 0,0])
 setUniformMatrix(gl2Context, program, { name: "uMat4x2", matrix: mat4x2 })
 
-// WebGL2‑only: mat3x4
+// WebGL2: mat3x4
 const mat3x4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0])
 setUniformMatrix(gl2Context, program, { name: "uMat3x4", matrix: mat3x4 })
 
-// WebGL2‑only: mat4x3
+// WebGL2: mat4x3
 const mat4x3 = new Float32Array([1,0,0, 0,1,0, 0,0,1, 0,0,0])
 setUniformMatrix(gl2Context, program, { name: "uMat4x3", matrix: mat4x3 })
 ```
@@ -755,7 +960,7 @@ setUniformMatrix(gl2Context, program, { name: "uMat4x3", matrix: mat4x3 })
 #### setUniformSampler
 Sets a sampler uniform (texture unit binding).
 
-- `context` – WebGL rendering context (WebGL1 or WebGL2)
+- `context` – WebGL rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Sampler uniform configuration
     - `name` – Sampler uniform name in the shader (e.g. `"uTexture"`)
@@ -781,10 +986,10 @@ setUniformSampler(context, program, {
 ```
 
 
-#### setUniformUi (WebGL2‑only)
+#### setUniformUi (WebGL2)
 Sets unsigned integer uniforms (1–4 components).
 
-- `context` – WebGL2 rendering context (not supported in WebGL1)
+- `context` – WebGL2 rendering context
 - `program` – Linked shader program
 - `options` – Unsigned integer uniform configuration
     - `name` – Uniform name in the shader (e.g. `"uCount"`)
@@ -811,3 +1016,295 @@ setUniformUi(context, program, { name: "uColor", values: [255, 128, 64, 32] })
 // Strict mode example
 setUniformUi(context, program, { name: "uMissing", values: [0], strict: true })
 ```
+
+## Context
+
+### API
+
+#### canvasContext
+Creates a WebGL2 rendering context from a canvas element.
+
+- `canvas` – Target canvas element
+- `options` – Optional WebGL2 context configuration
+    - `*` – All standard `WebGLContextAttributes`
+    - `strict` – Throw error if WebGL2 cannot be created (default: false)
+
+```ts
+const context = canvasContext(canvas, {
+  antialias: true,
+  alpha: false,
+  strict: true
+})
+```
+
+#### observeContext
+Subscribes to `webglcontextlost` and `webglcontextrestored` and returns an unsubscribe function.
+
+- `canvas` – Canvas that owns the WebGL2 context
+- `options` – Context lifecycle configuration
+    - `onLost` – Callback invoked when the context is lost
+    - `onRestored` – Callback invoked when the context is restored
+    - `preventDefault` – Allow browser restoration after context loss (default: true)
+
+```ts
+const unsubscribe = observeContext(canvas, {
+  onLost: () => stopRendering(),
+  onRestored: () => rebuildGpuResources()
+})
+
+unsubscribe()
+```
+
+## Program
+
+### API
+
+#### createProgramFromSources
+Compiles and links a complete program, supports deterministic attribute locations and WebGL2 transform-feedback varyings, then releases intermediate shaders.
+
+- `context` – Target WebGL2 rendering context
+- `options` – Program source configuration
+    - `vertex` – Vertex shader GLSL source
+    - `fragment` – Fragment shader GLSL source
+    - `attributes` – Optional attribute name-to-location mapping
+    - `transformFeedbackVaryings` – Optional transform feedback outputs
+    - `transformFeedbackMode` – Transform feedback storage mode (default: `INTERLEAVED_ATTRIBS`)
+    - `strict` – Throw error if compilation or linking fails (default: false)
+
+```ts
+const program = createProgramFromSources(context, {
+  vertex: vertexSource,
+  fragment: fragmentSource,
+  attributes: { aPosition: 0, aNormal: 1 },
+  strict: true
+})
+```
+
+Low-level helpers are also available: `createProgram`, `linkProgram`, `validateProgram`, `useProgram`, and `deleteProgram`.
+
+## Shader
+
+### API
+
+Use `createShader`, `compileShader`, `validateShader`, `attachShader`, `detachShader`, and `deleteShader` when manual shader lifecycle control is required. Prefer `createProgramFromSources` for the common path.
+
+## Texture
+
+### API
+
+#### createTexture2D
+Creates a configured 2D texture from any `TexImageSource`. Passing `null` creates a transparent 1×1 placeholder. Creation returns `null` by default or throws with `strict: true`.
+
+- `context` – Target WebGL2 rendering context
+- `image` – Texture image source or `null` for a transparent placeholder
+- `options` – Texture configuration
+    - `internalFormat` – Internal texture format (default: `RGBA`)
+    - `format` – Source data format (default: `RGBA`)
+    - `type` – Source data type (default: `UNSIGNED_BYTE`)
+    - `wrapS` – Horizontal wrapping mode (default: `CLAMP_TO_EDGE`)
+    - `wrapT` – Vertical wrapping mode (default: `CLAMP_TO_EDGE`)
+    - `minFilter` – Minification filter (default: `LINEAR`)
+    - `magFilter` – Magnification filter (default: `LINEAR`)
+    - `generateMipmap` – Generate texture mipmaps (default: false)
+    - `strict` – Throw error if creation fails (default: false)
+
+```ts
+const texture = createTexture2D(context, image, {
+  minFilter: context.LINEAR_MIPMAP_LINEAR,
+  generateMipmap: true,
+  strict: true
+})
+```
+
+Use `updateTexture` for dynamic image/video frames and `setTextureParameters` for an already-bound texture.
+
+## Framebuffer
+
+### API
+
+#### createFramebuffer
+Creates a texture-backed offscreen target with an optional depth renderbuffer. Use `withFramebuffer` to restore framebuffer and viewport state reliably.
+
+- `context` – Target WebGL2 rendering context
+- `options` – Framebuffer configuration
+    - `width` – Framebuffer width in pixels
+    - `height` – Framebuffer height in pixels
+    - `internalFormat` – Color texture internal format (default: `RGBA`)
+    - `format` – Color texture format (default: `RGBA`)
+    - `type` – Color texture data type (default: `UNSIGNED_BYTE`)
+    - `depth` – Create a depth renderbuffer (default: true)
+    - `minFilter` – Texture minification filter (default: `LINEAR`)
+    - `magFilter` – Texture magnification filter (default: `LINEAR`)
+    - `strict` – Throw error if creation fails (default: false)
+
+```ts
+const target = createFramebuffer(context, { width: 1024, height: 1024, depth: true, strict: true })!
+
+withFramebuffer(context, target, () => {
+  clear(context, { color: [0, 0, 0, 0], depth: 1 })
+  renderScene()
+})
+
+deleteFramebuffer(context, target)
+```
+
+#### withFramebuffer
+Binds a framebuffer for a scoped render pass and always restores the previous framebuffer and viewport.
+
+- `context` – Target WebGL2 rendering context
+- `resource` – Framebuffer resource or `null` for the default framebuffer
+- `renderCallback` – Callback executed while the framebuffer is active
+
+#### deleteFramebuffer
+Deletes the framebuffer, color texture, and optional depth renderbuffer.
+
+- `context` – Target WebGL2 rendering context
+- `resource` – Framebuffer resource to delete
+
+## Vertex Array
+
+### API
+
+#### createVertexArray
+Creates a WebGL2 vertex array and captures attribute and index buffer bindings.
+
+- `context` – Target WebGL2 rendering context
+- `options` – Vertex array configuration
+    - `attributes` – Array of vertex attribute descriptors
+        - `location` – Shader attribute location
+        - `size` – Number of components per vertex
+        - `type` – Component data type
+        - `buffer` – Source array buffer
+        - `stride` – Byte distance between vertices (default: 0)
+        - `offset` – First component byte offset (default: 0)
+        - `normalize` – Normalize fixed-point values (default: false)
+        - `integer` – Use integer attribute binding (default: false)
+        - `divisor` – Instancing divisor (default: 0)
+    - `indexBuffer` – Optional element array buffer
+    - `strict` – Throw error if creation fails (default: false)
+
+```ts
+const vertexArray = createVertexArray(context, {
+  attributes: [{
+    location: 0,
+    size: 3,
+    type: context.FLOAT,
+    buffer: positionBuffer
+  }],
+  indexBuffer,
+  strict: true
+})
+```
+
+#### withVertexArray
+Binds a vertex array for a scoped operation and always restores the previous binding.
+
+- `context` – Target WebGL2 rendering context
+- `vertexArray` – Vertex array object to bind
+- `renderCallback` – Callback executed while the vertex array is active
+
+#### deleteVertexArray
+Deletes a vertex array when it is no longer needed.
+
+- `context` – Target WebGL2 rendering context
+- `vertexArray` – Vertex array object to delete
+
+## Render
+
+### API
+
+#### clear
+Clears color and, when provided, depth and stencil attachments.
+
+- `context` – Target WebGL2 rendering context
+- `options` – Clear attachment values
+    - `color` – RGBA clear color (default: `[0, 0, 0, 0]`)
+    - `depth` – Optional depth clear value
+    - `stencil` – Optional stencil clear value
+
+```ts
+clear(context, { color: [0.02, 0.03, 0.05, 1], depth: 1 })
+```
+
+#### setViewport
+Sets the viewport to the drawing buffer or explicit dimensions.
+
+- `context` – Target WebGL2 rendering context
+- `width` – Viewport width (default: drawing buffer width)
+- `height` – Viewport height (default: drawing buffer height)
+
+```ts
+setViewport(context)
+setViewport(context, 1920, 1080)
+```
+
+#### draw
+Dispatches array/indexed drawing and uses WebGL2 instanced drawing when `instances` is greater than one.
+
+- `context` – Target WebGL2 rendering context
+- `options` – Draw configuration
+    - `mode` – Primitive drawing mode
+    - `count` – Number of vertices or indices
+    - `first` – First vertex for non-indexed drawing (default: 0)
+    - `type` – Optional index type for indexed drawing
+    - `offset` – Index buffer byte offset (default: 0)
+    - `instances` – Number of instances (default: 1)
+
+```ts
+draw(context, { mode: context.TRIANGLES, count: 36, type: context.UNSIGNED_SHORT })
+draw(context, { mode: context.TRIANGLES, count: 6, instances: 100 })
+```
+
+#### createRenderLoop
+Creates a controllable animation-frame render loop with clamped delta time.
+
+- `renderCallback` – Callback invoked for every animation frame
+    - `time` – Current high-resolution timestamp in milliseconds
+    - `delta` – Time since the previous frame in seconds, clamped to 0.1
+    - `frame` – Number of frames rendered since the loop started
+
+```ts
+const renderLoop = createRenderLoop(({ time, delta, frame }) => {
+  updateScene(delta)
+  renderScene(time, frame)
+})
+
+renderLoop.start()
+renderLoop.stop()
+```
+
+## Error Handling
+
+Resource creators use a consistent two-mode contract:
+
+- Default mode returns `null`/`false` when an operation cannot complete.
+- `strict: true` throws a typed or native error with operation details.
+
+GPU resources remain caller-owned. Delete buffers, shaders, programs, textures and framebuffers when no longer needed.
+
+## Compatibility
+
+- Modern browsers with WebGL2.
+- TypeScript 5.9+ declarations are bundled.
+- ESM and CommonJS builds are provided.
+- Node.js 20+ is required for package tooling; rendering requires a browser WebGL context.
+
+## Development
+
+```bash
+pnpm install
+pnpm check
+pnpm coverage
+pnpm pack --dry-run
+```
+
+## Release Checklist
+
+1. Run `pnpm check` and `pnpm pack --dry-run`.
+2. Confirm `package.json` and `changelog.md` contain the target version.
+3. Commit, tag the release as `v0.1.0`, and push the tag.
+4. GitHub Actions validates and publishes the public package with npm provenance.
+
+## License
+
+MIT © 2026 Selçuk Çukur. See [license.md](license.md).
