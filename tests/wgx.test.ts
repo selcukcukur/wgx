@@ -309,6 +309,39 @@ describe("WGX WebGL2 backend", () => {
     expect(context.drawArrays).not.toHaveBeenCalled()
   })
 
+  it("validates indexed strip formats before backend submission", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+    const indices = wgx.createBuffer({ size: 16, usage: ["index"] })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const missingFormat = wgx.createRenderPipeline({
+      shader,
+      primitive: { topology: "triangle-strip" }
+    })
+    const uint32Pipeline = wgx.createRenderPipeline({
+      shader,
+      primitive: { topology: "triangle-strip", stripIndexFormat: "uint32" }
+    })
+
+    expect(() => wgx.render(pass => {
+      pass.setPipeline(missingFormat)
+      pass.setIndexBuffer(indices, "uint16")
+      pass.drawIndexed(4)
+    })).toThrow("must declare `primitive.stripIndexFormat`")
+
+    expect(() => wgx.render(pass => {
+      pass.setPipeline(uint32Pipeline)
+      pass.setIndexBuffer(indices, "uint16")
+      pass.drawIndexed(4)
+    })).toThrow("must match the render pipeline strip index format")
+
+    expect(context.drawElements).not.toHaveBeenCalled()
+  })
+
   it("keeps render passes synchronous, scoped, and non-reentrant", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()

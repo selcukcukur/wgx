@@ -245,6 +245,16 @@ export function validatePrimitiveState(primitive: WGXRenderPipelineOptions["prim
   if (primitive.topology !== undefined && !primitiveTopologies.has(primitive.topology)) {
     throw new Error("WGX primitive topology is not supported.")
   }
+  if (primitive.stripIndexFormat !== undefined && primitive.stripIndexFormat !== "uint16" && primitive.stripIndexFormat !== "uint32") {
+    throw new Error("WGX strip index format is not supported.")
+  }
+  if (
+    primitive.stripIndexFormat !== undefined &&
+    primitive.topology !== "line-strip" &&
+    primitive.topology !== "triangle-strip"
+  ) {
+    throw new Error("WGX strip index format can only be used with line-strip or triangle-strip topology.")
+  }
   if (primitive.frontFace !== undefined && primitive.frontFace !== "ccw" && primitive.frontFace !== "cw") {
     throw new Error("WGX primitive front face is not supported.")
   }
@@ -255,6 +265,21 @@ export function validatePrimitiveState(primitive: WGXRenderPipelineOptions["prim
     primitive.cullMode !== "back"
   ) {
     throw new Error("WGX primitive cull mode is not supported.")
+  }
+}
+
+/** Validate indexed strip drawing against the pipeline-fixed index format. */
+export function validateStripIndexFormat(
+  topology: WGXPrimitiveTopology,
+  stripIndexFormat: WGXIndexFormat | undefined,
+  boundIndexFormat: WGXIndexFormat
+): void {
+  if (topology !== "line-strip" && topology !== "triangle-strip") return
+  if (!stripIndexFormat) {
+    throw new Error("WGX indexed strip pipelines must declare `primitive.stripIndexFormat`.")
+  }
+  if (stripIndexFormat !== boundIndexFormat) {
+    throw new Error("WGX indexed strip buffer format must match the render pipeline strip index format.")
   }
 }
 

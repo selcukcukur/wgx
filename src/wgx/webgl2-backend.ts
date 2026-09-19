@@ -14,6 +14,7 @@ import {
   validatePrimitiveState,
   validateRenderOptions,
   validateSamplerOptions,
+  validateStripIndexFormat,
   validateTextureData,
   validateTextureDescriptor,
   validateTextureSize,
@@ -1175,7 +1176,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
           validateDrawCounts(indexCount, instanceCount, firstIndex, true)
           prepareDraw(indexCount, instanceCount, 0, true)
-          const topology = pipeline!.options.primitive?.topology ?? "triangle-list"
+          const primitive = pipeline!.options.primitive ?? {}
+          const topology = primitive.topology ?? "triangle-list"
+          validateStripIndexFormat(topology, primitive.stripIndexFormat, indexBinding.format)
           const mode = resolveTopology(context, topology)
           const format = resolveIndexFormat(context, indexBinding.format)
           validateIndexedDrawRange(indexBinding.buffer.size, indexBinding.offset, indexBinding.format, firstIndex, indexCount)

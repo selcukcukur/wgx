@@ -391,6 +391,15 @@ export interface WGXRenderPipelineOptions {
     /** Primitive topology */
     topology?: WGXPrimitiveTopology
 
+    /**
+     * Index format used by indexed line-strip or triangle-strip draws
+     *
+     * WebGPU requires strip index formats to be fixed while creating the
+     * render pipeline. WGX validates the bound index buffer against this
+     * value on both backends so strip drawing has the same contract.
+     */
+    stripIndexFormat?: WGXIndexFormat
+
     /** Front-face winding */
     frontFace?: "ccw" | "cw"
 

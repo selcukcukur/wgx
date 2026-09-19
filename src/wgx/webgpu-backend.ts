@@ -11,6 +11,7 @@ import {
   validatePrimitiveState,
   validateRenderOptions,
   validateSamplerOptions,
+  validateStripIndexFormat,
   validateTextureData,
   validateTextureDescriptor,
   validateTextureSize,
@@ -453,9 +454,10 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           }]
         },
         primitive: {
-          topology  : primitive.topology ?? "triangle-list",
-          frontFace : primitive.frontFace ?? "ccw",
-          cullMode  : primitive.cullMode ?? "none"
+          topology         : primitive.topology ?? "triangle-list",
+          stripIndexFormat : primitive.stripIndexFormat,
+          frontFace        : primitive.frontFace ?? "ccw",
+          cullMode         : primitive.cullMode ?? "none"
         },
         depthStencil: depth
           ? {
@@ -803,6 +805,12 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             instanceCount,
             0,
             true
+          )
+          const primitive = pipeline.options.primitive ?? {}
+          validateStripIndexFormat(
+            primitive.topology ?? "triangle-list",
+            primitive.stripIndexFormat,
+            indexBinding.format
           )
           validateIndexedDrawRange(indexBinding.buffer.size, indexBinding.offset, indexBinding.format, firstIndex, indexCount)
           nativePass.drawIndexed(indexCount, instanceCount, firstIndex)
