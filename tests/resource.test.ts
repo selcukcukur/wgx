@@ -11,7 +11,7 @@ import {
   updateBufferPartial,
   withFramebuffer,
   withVertexArray
-} from "@obvia/webgl"
+} from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("resources", () => {

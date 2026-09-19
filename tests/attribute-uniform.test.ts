@@ -10,7 +10,7 @@ import {
   setUniformSampler,
   setUniformUi,
   validateAttribute
-} from "@obvia/webgl"
+} from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("attribute", () => {

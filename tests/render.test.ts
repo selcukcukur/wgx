@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { clear, createRenderLoop, draw, setViewport } from "@obvia/webgl"
+import { clear, createRenderLoop, draw, setViewport } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("render", () => {

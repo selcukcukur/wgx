@@ -1,15 +1,15 @@
 {
   "sideEffects": false,
-  "name": "@obvia/webgl",
+  "name": "@obvia/wgx",
   "version": "0.1.0",
   "description": "Practical, type-safe WebGL2 toolkit for shaders, programs, buffers, vertex arrays, textures, framebuffers, uniforms, and render passes",
   "keywords": ["webgl2", "graphics", "gpu", "shader", "framebuffer", "vertex-array", "rendering", "typescript", "type-safe", "tree-shakable"],
   "license": "MIT",
   "homepage": "https://obvia.studio/",
   "author": { "name": "Selçuk Çukur", "email": "hello@selcukcukur.me", "url": "https://selcukcukur.me" },
-  "bugs": { "email": "security@obvia.studio", "url": "https://github.com/obvialabs/webgl/issues" },
-  "repository": { "type": "git", "url": "git+https://github.com/obvialabs/webgl.git" },
-  "publisher": { "type": "github", "user": "obvialabs", "repo": "webgl" },
+  "bugs": { "email": "security@obvia.studio", "url": "https://github.com/obvialabs/wgx/issues" },
+  "repository": { "type": "git", "url": "git+https://github.com/obvialabs/wgx.git" },
+  "publisher": { "type": "github", "user": "obvialabs", "repo": "wgx" },
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
@@ -26,6 +26,7 @@
   "module": "./dist/index.mjs",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.mjs", "require": "./dist/index.cjs" },
+    "./wgx": { "types": "./dist/wgx/index.d.ts", "import": "./dist/wgx/index.mjs", "require": "./dist/wgx/index.cjs" },
     "./attribute": { "types": "./dist/attribute/index.d.ts", "import": "./dist/attribute/index.mjs", "require": "./dist/attribute/index.cjs" },
     "./buffer": { "types": "./dist/buffer/index.d.ts", "import": "./dist/buffer/index.mjs", "require": "./dist/buffer/index.cjs" },
     "./canvas": { "types": "./dist/canvas/index.d.ts", "import": "./dist/canvas/index.mjs", "require": "./dist/canvas/index.cjs" },

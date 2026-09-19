@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest"
 
-import { createToolkit, createToolkitFromCanvas } from "@obvia/webgl"
+import { createToolkit, createToolkitFromCanvas } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("toolkit", () => {

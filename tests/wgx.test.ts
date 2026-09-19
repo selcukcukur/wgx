@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { createWGX } from "@obvia/webgl"
+import { createWGX } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 const originalGpu = Object.getOwnPropertyDescriptor(navigator, "gpu")

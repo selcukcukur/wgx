@@ -8,7 +8,7 @@ import {
   linkProgram,
   useProgram,
   validateProgram
-} from "@obvia/webgl"
+} from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("shader and program", () => {

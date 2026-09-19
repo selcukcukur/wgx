@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest"
 
-import { canvasContext, observeContext, resizeCanvas } from "@obvia/webgl"
+import { canvasContext, observeContext, resizeCanvas } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("context", () => {
