@@ -1,9 +1,9 @@
 {
   "sideEffects": false,
   "name": "@obvia/wgx",
-  "version": "0.1.0",
-  "description": "Practical, type-safe WebGL2 toolkit for shaders, programs, buffers, vertex arrays, textures, framebuffers, uniforms, and render passes",
-  "keywords": ["webgl2", "graphics", "gpu", "shader", "framebuffer", "vertex-array", "rendering", "typescript", "type-safe", "tree-shakable"],
+  "version": "0.2.0",
+  "description": "Type-safe WebGPU and WebGL2 toolkit with portable rendering primitives, explicit backend selection, resource safety, and low-overhead native access",
+  "keywords": ["webgpu", "webgl2", "graphics", "gpu", "shader", "render-pipeline", "rendering", "typescript", "type-safe", "tree-shakable"],
   "license": "MIT",
   "homepage": "https://obvia.studio/",
   "author": { "name": "Selçuk Çukur", "email": "hello@selcukcukur.me", "url": "https://selcukcukur.me" },
