@@ -117,6 +117,7 @@ console.log(wgx.capabilities.compute)
 console.log(wgx.capabilities.timestampQuery)
 console.log(wgx.capabilities.maxTextureSize)
 console.log(wgx.capabilities.maxColorAttachments)
+console.log(wgx.capabilities.uniformBufferOffsetAlignment)
 ```
 
 Capabilities describe what the selected backend can support. They do not emulate unsupported features; for example, WebGL2 reports `compute: false` rather than translating compute work into a hidden fallback.
@@ -139,7 +140,7 @@ const indexBuffer = wgx.createBuffer({
 vertexBuffer.write(updatedVertices)
 ```
 
-Writes are validated against the allocated byte length. A buffer created for one device cannot be submitted through another device.
+Writes are validated against the allocated byte length and the four-byte alignment required by the portable upload path. A buffer created for one device cannot be submitted through another device.
 
 ## Shaders
 
@@ -183,11 +184,65 @@ const pipeline = wgx.createRenderPipeline({
 
 The WebGPU backend creates a native render pipeline. The WebGL2 backend links a program once and lazily caches VAOs by pipeline and buffer binding combination.
 
+## Textures, Samplers and Bind Groups
+
+WGX exposes portable RGBA8 textures, samplers, uniform-buffer bindings, sampled textures, and sampler bindings without hiding backend layout differences. With matching `@group`/`@binding` declarations in WGSL and GLSL uniform declarations, resources can be described once at the application layer:
+
+```ts
+const uniforms = wgx.createBuffer({
+  size: 256,
+  usage: ["uniform"]
+})
+
+const texture = wgx.createTexture({
+  width: 2,
+  height: 2,
+  data: new Uint8Array([
+    255, 255, 255, 255,
+      0,   0,   0, 255,
+      0,   0,   0, 255,
+    255, 255, 255, 255
+  ])
+})
+
+const sampler = wgx.createSampler({
+  minFilter: "linear",
+  magFilter: "linear"
+})
+
+const bindings = wgx.createBindGroup({
+  pipeline,
+  index: 0,
+  entries: [
+    {
+      binding: 0,
+      buffer: uniforms,
+      webgl2: { uniformBlock: "Scene" }
+    },
+    {
+      binding: 1,
+      texture,
+      webgl2: { uniform: "uTexture", unit: 0 }
+    },
+    {
+      binding: 2,
+      sampler,
+      webgl2: { unit: 0 }
+    }
+  ]
+})
+```
+
+The `binding` values map directly to WebGPU shader bindings. WebGL2 has no equivalent bind-group model, so entries that must run on WebGL2 provide explicit GLSL uniform-block, sampler-uniform, and texture-unit mappings instead of relying on naming conventions or shader reflection magic.
+
+Uniform-buffer offsets and ranges are validated against `wgx.capabilities.uniformBufferOffsetAlignment`. Portable textures currently use `rgba8unorm` and accept typed RGBA8 pixel data.
+
 ## Render Passes
 
 ```ts
 wgx.render({ clearColor: [0, 0, 0, 1] }, pass => {
   pass.setPipeline(pipeline)
+  pass.setBindGroup(0, bindings)
   pass.setVertexBuffer(0, vertexBuffer)
   pass.setIndexBuffer(indexBuffer, "uint16")
   pass.drawIndexed(indices.length)
@@ -209,6 +264,22 @@ wgx.dispose()
 
 Individual `destroy()` calls are idempotent. `wgx.dispose()` releases every still-owned resource and can also be called repeatedly.
 
+## Device Lifecycle and Native State
+
+The common device lifecycle is observable through `state` and `lost`:
+
+```ts
+console.log(wgx.state) // "ready"
+
+wgx.lost.then(info => {
+  console.error(info.backend, info.reason, info.message)
+})
+```
+
+WebGPU device loss and WebGL2 context loss both move the WGX device to `"lost"`. Resources owned by that device must not be reused; create a new WGX device and recreate application resources before rendering again. `dispose()` transitions the device to `"disposed"` and remains idempotent.
+
+The native escape hatch is intentionally available, but direct WebGL2 mutations can make WGX's state cache stale. Call `invalidateState()` after changing WebGL2 bindings or render state through `wgx.native` so the next WGX render pass rebinds the required state. WebGPU uses explicit command state, so `invalidateState()` is a validated no-op there.
+
 ## Portable API Overview
 
 | API | Purpose |
@@ -216,10 +287,15 @@ Individual `destroy()` calls are idempotent. `wgx.dispose()` releases every stil
 | `createWGX` | Select WebGPU/WebGL2 and create one graphics device |
 | `WGXCapabilities` | Normalize important backend limits and feature availability |
 | `createBuffer` | Allocate, update and track portable GPU buffers |
+| `createTexture` | Allocate and update portable RGBA8 textures |
+| `createSampler` | Create portable texture sampling state |
 | `createShader` | Hold backend-specific WGSL/GLSL shader sources/resources |
 | `createRenderPipeline` | Build one portable draw pipeline |
+| `createBindGroup` | Bind uniform buffers, textures and samplers to a pipeline |
 | `render` | Encode one presentation render pass |
-| `WGXRenderPass` | Bind pipelines/buffers and issue indexed or non-indexed draws |
+| `WGXRenderPass` | Bind pipelines/resources and issue indexed or non-indexed draws |
+| `state` / `lost` | Observe the common graphics-device lifecycle |
+| `invalidateState` | Reset cached WebGL2 state after direct native mutations |
 | `dispose` | Release all resources owned by the WGX device |
 
 ## Backend Support
@@ -233,10 +309,15 @@ Individual `destroy()` calls are idempotent. `wgx.dispose()` releases every stil
 | Indexed drawing | Yes | Yes |
 | Instanced drawing | Yes | Yes |
 | Portable vertex layouts | Yes | Yes |
+| RGBA8 textures and partial updates | Yes | Yes |
+| Portable samplers | Yes | Yes |
+| Uniform-buffer bind groups | Yes | Yes, with explicit GLSL block mapping |
+| Texture/sampler bind groups | Yes | Yes, with explicit sampler/unit mapping |
+| Device/context loss reporting | Yes | Yes |
 | Native resource escape hatch | Yes | Yes |
+| Native state invalidation | Validated no-op | Resets WGX state cache |
 | Compute capability reporting | Yes | Reports unsupported |
 | Timestamp-query capability reporting | Feature-dependent | Extension-dependent |
-| Portable textures/bind groups | Not yet in the common layer | Available through low-level WebGL2 helpers |
 
 ## Low-level WebGL2 API
 
