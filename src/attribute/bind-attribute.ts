@@ -50,9 +50,9 @@ export interface BindAttributeOptions extends BaseOptions {
   divisor?: number
 
   /**
-   * Use integer attribute binding (WebGL2)
+   * Force integer attribute binding (WebGL2)
    *
-   * @default false
+   * When omitted, the shader attribute type is detected automatically
    */
   integer?: boolean
 }
@@ -72,7 +72,7 @@ export interface BindAttributeOptions extends BaseOptions {
  *    - `strict` – Throw error if attribute is not found (optional, default: false)
  *    - `normalize` – Normalize integer data values to [0,1] or [-1,1] (optional, default: false, WebGL2)
  *    - `divisor` – Divisor for instanced rendering (optional, default: 0, WebGL2)
- *    - `integer` – Use integer attribute binding (`vertexAttribIPointer`) instead of float (optional, default: false, WebGL2)
+ *    - `integer` – Force integer attribute binding; otherwise infer it from shader metadata (optional, WebGL2)
  *
  * **Usage**
  * ```ts
@@ -130,6 +130,7 @@ export function bindAttribute(
     offset = 0,
     divisor = 0,
     normalize = false,
+    integer,
     strict = false
   } = options
 
@@ -141,33 +142,25 @@ export function bindAttribute(
     // Enable the vertex attribute array at the given location
     context.enableVertexAttribArray(location)
 
-    // Query attribute metadata from the shader program
-    const attributeInfo =
-      "getActiveAttrib" in context ? context.getActiveAttrib(program, location) : null
+    let isIntegerAttribute = integer ?? false
 
-    let isIntegerAttribute = false
+    if (integer === undefined) {
+      // Active-attribute metadata is indexed independently from shader locations
+      const activeCount = context.getProgramParameter(program, context.ACTIVE_ATTRIBUTES) as number
+      for (let index = 0; index < activeCount; index += 1) {
+        const attributeInfo = context.getActiveAttrib(program, index)
+        if (!attributeInfo || attributeInfo.name !== name) continue
 
-    if (attributeInfo) {
-      // Always safe: check for signed integer types (available in WebGL2)
-      if (
-        attributeInfo.type === context.INT ||
-        attributeInfo.type === context.INT_VEC2 ||
-        attributeInfo.type === context.INT_VEC3 ||
-        attributeInfo.type === context.INT_VEC4
-      ) {
-        isIntegerAttribute = true
-      }
-
-      // Only check unsigned integer types if running in WebGL2
-      if ("vertexAttribIPointer" in context) {
-        if (
+        isIntegerAttribute =
+          attributeInfo.type === context.INT ||
+          attributeInfo.type === context.INT_VEC2 ||
+          attributeInfo.type === context.INT_VEC3 ||
+          attributeInfo.type === context.INT_VEC4 ||
           attributeInfo.type === context.UNSIGNED_INT ||
           attributeInfo.type === context.UNSIGNED_INT_VEC2 ||
           attributeInfo.type === context.UNSIGNED_INT_VEC3 ||
           attributeInfo.type === context.UNSIGNED_INT_VEC4
-        ) {
-          isIntegerAttribute = true
-        }
+        break
       }
     }
 

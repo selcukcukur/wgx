@@ -33,6 +33,30 @@ describe("attribute", () => {
     expect(context.vertexAttribDivisor).toHaveBeenCalledWith(0, 2)
   })
 
+  it("resolves integer attribute metadata by active index rather than location", () => {
+    const context = createWebGL2Mock()
+    const program = {} as WebGLProgram
+    context.getAttribLocation = () => 5
+    context.getProgramParameter = ((_program: WebGLProgram, parameter: number) => {
+      if (parameter === context.ACTIVE_ATTRIBUTES) return 1
+      return true
+    }) as typeof context.getProgramParameter
+    context.getActiveAttrib = (() => ({
+      name: "aBoneIds",
+      size: 1,
+      type: context.UNSIGNED_INT_VEC4
+    })) as typeof context.getActiveAttrib
+
+    bindAttribute(context, program, {
+      name: "aBoneIds",
+      size: 4,
+      type: context.UNSIGNED_INT
+    })
+
+    expect(context.getActiveAttrib).toHaveBeenCalledWith(program, 0)
+    expect(context.vertexAttribIPointer).toHaveBeenCalledWith(5, 4, context.UNSIGNED_INT, 0, 0)
+  })
+
   it("returns -1 or throws when an attribute is missing", () => {
     const context = createWebGL2Mock()
     context.getAttribLocation = () => -1
@@ -62,6 +86,17 @@ describe("uniform", () => {
     expect(context.uniform1i).toHaveBeenCalledWith(expect.any(Object), 3)
     expect(context.uniform3ui).toHaveBeenCalledWith(expect.any(Object), 7, 8, 9)
     expect(context.uniformMatrix4fv).toHaveBeenCalled()
+  })
+
+  it("caches uniform locations per program", () => {
+    const context = createWebGL2Mock()
+    const program = {} as WebGLProgram
+
+    setUniform1(context, program, { name: "uTime", value: 1 })
+    setUniform1(context, program, { name: "uTime", value: 2 })
+
+    expect(context.getUniformLocation).toHaveBeenCalledTimes(1)
+    expect(context.uniform1i).toHaveBeenCalledTimes(2)
   })
 
   it("silently skips or throws when a uniform is missing", () => {

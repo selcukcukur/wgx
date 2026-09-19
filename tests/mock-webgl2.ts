@@ -6,6 +6,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
   let elementArrayBuffer: WebGLBuffer | null = null
 
   const context = {
+    ACTIVE_ATTRIBUTES         : 0x8b89,
     ARRAY_BUFFER              : 0x8892,
     ARRAY_BUFFER_BINDING      : 0x8894,
     COLOR_ATTACHMENT0         : 0x8ce0,
@@ -23,6 +24,10 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     FRAMEBUFFER               : 0x8d40,
     FRAMEBUFFER_BINDING       : 0x8ca6,
     FRAMEBUFFER_COMPLETE      : 0x8cd5,
+    INT                       : 0x1404,
+    INT_VEC2                  : 0x8b53,
+    INT_VEC3                  : 0x8b54,
+    INT_VEC4                  : 0x8b55,
     INTERLEAVED_ATTRIBS       : 0x8c8c,
     LINEAR                    : 0x2601,
     LINK_STATUS               : 0x8b82,
@@ -37,6 +42,10 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     TEXTURE_WRAP_T            : 0x2803,
     TRIANGLES                 : 0x0004,
     UNSIGNED_BYTE             : 0x1401,
+    UNSIGNED_INT              : 0x1405,
+    UNSIGNED_INT_VEC2         : 0x8dc6,
+    UNSIGNED_INT_VEC3         : 0x8dc7,
+    UNSIGNED_INT_VEC4         : 0x8dc8,
     UNSIGNED_SHORT            : 0x1403,
     VALIDATE_STATUS           : 0x8b83,
     VERTEX_ARRAY_BINDING      : 0x85b5,
@@ -97,7 +106,10 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     getActiveUniform          : vi.fn(() => ({ name: "uProjection", size: 1, type: 0x8b5c })),
     getAttribLocation         : vi.fn(() => 0),
     getProgramInfoLog         : vi.fn(() => "program error"),
-    getProgramParameter       : vi.fn(() => true),
+    getProgramParameter       : vi.fn((_program: WebGLProgram, parameter: number) => {
+      if (parameter === 0x8b89) return 0
+      return true
+    }),
     getShaderInfoLog          : vi.fn(() => "shader error"),
     getShaderParameter        : vi.fn(() => true),
     getUniformLocation        : vi.fn(() => ({ kind: "uniform-location" })),
