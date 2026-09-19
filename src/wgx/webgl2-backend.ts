@@ -500,6 +500,15 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         },
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
+          if (!Number.isInteger(vertexCount) || vertexCount < 0) {
+            throw new Error("WGX vertex count must be a non-negative integer.")
+          }
+          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
+            throw new Error("WGX instance count must be a positive integer.")
+          }
+          if (!Number.isInteger(firstVertex) || firstVertex < 0) {
+            throw new Error("WGX first vertex must be a non-negative integer.")
+          }
           prepareDraw()
           const topology = pipeline!.options.primitive?.topology ?? "triangle-list"
           const mode = resolveTopology(context, topology)
@@ -512,11 +521,24 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
         drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) {
           if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
+          if (!Number.isInteger(indexCount) || indexCount < 0) {
+            throw new Error("WGX index count must be a non-negative integer.")
+          }
+          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
+            throw new Error("WGX instance count must be a positive integer.")
+          }
+          if (!Number.isInteger(firstIndex) || firstIndex < 0) {
+            throw new Error("WGX first index must be a non-negative integer.")
+          }
+
           prepareDraw()
           const topology = pipeline!.options.primitive?.topology ?? "triangle-list"
           const mode = resolveTopology(context, topology)
           const format = resolveIndexFormat(context, indexBinding.format)
           const offset = indexBinding.offset + firstIndex * format.byteSize
+          if (offset + indexCount * format.byteSize > indexBinding.buffer.size) {
+            throw new Error("WGX indexed draw exceeds the bound index buffer.")
+          }
           if (instanceCount > 1) {
             context.drawElementsInstanced(mode, indexCount, format.type, offset, instanceCount)
           } else {

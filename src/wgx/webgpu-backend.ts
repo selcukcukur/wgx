@@ -328,15 +328,21 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         )
       }
 
+      let indexBinding: { buffer: WebGPUBufferResource; format: WGXIndexFormat; offset: number } | null = null
+
       const pass: WGXRenderPass = {
         setPipeline(value) {
           nativePass.setPipeline(assertPipeline(value).native)
         },
 
         setVertexBuffer(slot, buffer, offset = 0) {
+          if (!Number.isInteger(slot) || slot < 0) throw new Error("WGX vertex buffer slot must be a non-negative integer.")
           const resource = assertBuffer(buffer)
           if (!resource.usage.includes("vertex")) {
             throw new Error("WGX buffer was not created with `vertex` usage.")
+          }
+          if (!Number.isInteger(offset) || offset < 0 || offset >= resource.size) {
+            throw new Error("WGX vertex buffer offset is outside the buffer.")
           }
           nativePass.setVertexBuffer(slot, resource.native, offset)
         },
@@ -346,14 +352,42 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           if (!resource.usage.includes("index")) {
             throw new Error("WGX buffer was not created with `index` usage.")
           }
+          if (!Number.isInteger(offset) || offset < 0 || offset >= resource.size) {
+            throw new Error("WGX index buffer offset is outside the buffer.")
+          }
+          indexBinding = { buffer: resource, format: indexFormat, offset }
           nativePass.setIndexBuffer(resource.native, indexFormat, offset)
         },
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
+          if (!Number.isInteger(vertexCount) || vertexCount < 0) {
+            throw new Error("WGX vertex count must be a non-negative integer.")
+          }
+          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
+            throw new Error("WGX instance count must be a positive integer.")
+          }
+          if (!Number.isInteger(firstVertex) || firstVertex < 0) {
+            throw new Error("WGX first vertex must be a non-negative integer.")
+          }
           nativePass.draw(vertexCount, instanceCount, firstVertex)
         },
 
         drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) {
+          if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
+          if (!Number.isInteger(indexCount) || indexCount < 0) {
+            throw new Error("WGX index count must be a non-negative integer.")
+          }
+          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
+            throw new Error("WGX instance count must be a positive integer.")
+          }
+          if (!Number.isInteger(firstIndex) || firstIndex < 0) {
+            throw new Error("WGX first index must be a non-negative integer.")
+          }
+
+          const byteSize = indexBinding.format === "uint32" ? 4 : 2
+          if (indexBinding.offset + (firstIndex + indexCount) * byteSize > indexBinding.buffer.size) {
+            throw new Error("WGX indexed draw exceeds the bound index buffer.")
+          }
           nativePass.drawIndexed(indexCount, instanceCount, firstIndex)
         }
       }
