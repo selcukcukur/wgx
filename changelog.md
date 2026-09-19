@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.5.0 - 2026-09-19
+
+### Added
+
+- Portable fragment blending with separate color and alpha factors and operations across WebGPU and WebGL2.
+- Portable color write masks for controlling red, green, blue, and alpha channel writes.
+- Render-pass scissor rectangles with shared bounds validation and backend-native application.
+
+### Performance
+
+- Extended the WebGL2 state cache to blend enablement, blend factors/equations, color write masks, and scissor state.
+- Normalized color write-mask cache keys so equivalent channel sets do not trigger redundant WebGL2 state changes.
+
+### Fixed
+
+- Prevented WebGL2 attachment clears from inheriting a previous pipeline color mask or scissor state, matching WebGPU render-pass clear semantics.
+- Aligned runtime validation for portable buffer usages, texture descriptors, samplers, and primitive state before backend submission.
+- Rejected duplicate usage flags and invalid primitive/sampler values consistently instead of allowing WebGL2 fallback defaults to hide descriptor mistakes.
+
+### Documentation
+
+- Documented portable blend state, color write masks, scissor rectangles, and their clear behavior.
+- Updated the backend support matrix and release checklist for the 0.5.0 surface.
+
 ## 0.4.0 - 2026-09-19
 
 ### Added
