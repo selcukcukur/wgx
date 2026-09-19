@@ -1,65 +1,250 @@
-# WebGL
+# WGX
 
-A dependency-free, tree-shakable TypeScript toolkit for building WebGL2 render pipelines without hiding the underlying API.
+A dependency-free, tree-shakable TypeScript toolkit for building portable WebGPU and WebGL2 render pipelines without hiding the underlying graphics API.
+
+WGX provides one backend-neutral resource and render-pass model for application code while keeping the existing low-level WebGL2 helpers available for direct control.
 
 ## Installation
 
 ```bash
-pnpm add @obvia/webgl
+pnpm add @obvia/wgx
 ```
 
 ## Quick Start
 
 ```ts
-import { createToolkitFromCanvas, resizeCanvas } from "@obvia/webgl"
+import { createWGX } from "@obvia/wgx"
 
 const canvas = document.querySelector("canvas")!
-resizeCanvas(canvas)
-const toolkit = createToolkitFromCanvas(canvas, {
-  antialias: true,
-  powerPreference: "high-performance",
-  strict: true
-})!
-const { context } = toolkit
-
-const program = toolkit.createProgram({
-  vertex: `#version 300 es
-    in vec2 aPosition;
-    void main() { gl_Position = vec4(aPosition, 0.0, 1.0); }`,
-  fragment: `#version 300 es
-    precision mediump float;
-    out vec4 fragmentColor;
-    void main() { fragmentColor = vec4(0.12, 0.55, 1.0, 1.0); }`,
-  attributes: { aPosition: 0 }
-})
-const mesh = toolkit.createMesh({
-  attributes: [{
-    location: 0,
-    size: 2,
-    type: context.FLOAT,
-    data: new Float32Array([-1, -1, 1, -1, 0, 1])
-  }],
-  count: 3
+const wgx = await createWGX({
+  canvas,
+  backend: "auto",
+  powerPreference: "high-performance"
 })
 
-context.useProgram(program)
-toolkit.setViewport()
-toolkit.clear({ color: [0.02, 0.03, 0.05, 1], depth: 1 })
-toolkit.drawMesh(mesh)
+const vertices = wgx.createBuffer({
+  data: new Float32Array([
+    -1, -1,
+     1, -1,
+     0,  1
+  ]),
+  usage: ["vertex"]
+})
 
-// Delete every resource created by the toolkit
-toolkit.dispose()
+const shader = wgx.createShader({
+  webgpu: `
+    struct VertexInput {
+      @location(0) position: vec2f,
+    }
+
+    @vertex
+    fn vertexMain(input: VertexInput) -> @builtin(position) vec4f {
+      return vec4f(input.position, 0.0, 1.0);
+    }
+
+    @fragment
+    fn fragmentMain() -> @location(0) vec4f {
+      return vec4f(0.12, 0.55, 1.0, 1.0);
+    }
+  `,
+  webgl2: {
+    vertex: `#version 300 es
+      layout(location = 0) in vec2 aPosition;
+      void main() {
+        gl_Position = vec4(aPosition, 0.0, 1.0);
+      }`,
+    fragment: `#version 300 es
+      precision mediump float;
+      out vec4 fragmentColor;
+      void main() {
+        fragmentColor = vec4(0.12, 0.55, 1.0, 1.0);
+      }`
+  }
+})
+
+const pipeline = wgx.createRenderPipeline({
+  shader,
+  vertex: {
+    buffers: [{
+      arrayStride: 8,
+      attributes: [{
+        shaderLocation: 0,
+        offset: 0,
+        format: "float32x2"
+      }]
+    }]
+  }
+})
+
+wgx.render({ clearColor: [0.02, 0.03, 0.05, 1] }, pass => {
+  pass.setPipeline(pipeline)
+  pass.setVertexBuffer(0, vertices)
+  pass.draw(3)
+})
+
+wgx.dispose()
 ```
+
+With `backend: "auto"`, WGX attempts WebGPU first and falls back to WebGL2. Explicit `webgpu` or `webgl2` selection never silently switches backends.
 
 ## Design
 
-- **Direct:** helpers return native WebGL resources and accept native constants.
-- **Safe:** fallible creators return `null`; `strict: true` produces actionable errors.
-- **Modular:** import from the package root or subpaths such as `@obvia/webgl/framebuffer`.
-- **Portable:** WebGL2 is the baseline and every helper uses native WebGL2 capabilities.
-- **Tree-shakable:** every API is a named ESM/CJS export with no runtime dependencies.
+- **Portable:** application code uses one `Buffer → Shader → RenderPipeline → RenderPass` model across WebGPU and WebGL2.
+- **Safe:** resources are device-owned, destroyed resources are rejected, cross-device usage fails early, and buffer writes are bounds-checked.
+- **Performant:** the WebGL2 backend caches program, viewport, VAO and upload bindings instead of querying driver state on the render path.
+- **Direct:** every high-level resource exposes its native backend representation through `native` when lower-level integration is required.
+- **Capability-aware:** backend differences such as compute and timestamp-query support are exposed through normalized device capabilities.
+- **Modular:** the root package exposes WGX and existing low-level WebGL2 helpers; focused subpaths remain tree-shakable.
+- **Dependency-free:** the runtime does not add a graphics engine, scene graph, renderer framework, or shader transpiler.
 
-## API Overview
+## Backend Selection
+
+```ts
+const automatic = await createWGX({ canvas })
+const webgpu = await createWGX({ canvas, backend: "webgpu" })
+const webgl2 = await createWGX({ canvas, backend: "webgl2" })
+```
+
+`createWGX` is always asynchronous so backend selection has one stable call shape even though WebGPU adapter and device acquisition is asynchronous.
+
+## Capabilities
+
+Every device exposes a normalized capability snapshot:
+
+```ts
+console.log(wgx.backend)
+console.log(wgx.capabilities.compute)
+console.log(wgx.capabilities.timestampQuery)
+console.log(wgx.capabilities.maxTextureSize)
+console.log(wgx.capabilities.maxColorAttachments)
+```
+
+Capabilities describe what the selected backend can support. They do not emulate unsupported features; for example, WebGL2 reports `compute: false` rather than translating compute work into a hidden fallback.
+
+## Buffers
+
+Buffers declare their intended usage at creation time and remain owned by the device that created them.
+
+```ts
+const vertexBuffer = wgx.createBuffer({
+  data: vertices,
+  usage: ["vertex"]
+})
+
+const indexBuffer = wgx.createBuffer({
+  data: indices,
+  usage: ["index"]
+})
+
+vertexBuffer.write(updatedVertices)
+```
+
+Writes are validated against the allocated byte length. A buffer created for one device cannot be submitted through another device.
+
+## Shaders
+
+WGX does not perform hidden runtime shader transpilation. Portable applications provide WGSL for WebGPU and GLSL ES 3.00 for WebGL2:
+
+```ts
+const shader = wgx.createShader({
+  webgpu: wgslSource,
+  webgl2: {
+    vertex: vertexGLSL,
+    fragment: fragmentGLSL,
+    attributes: { aPosition: 0 }
+  }
+})
+```
+
+When a backend is explicitly selected, only that backend's source is required.
+
+## Render Pipelines
+
+```ts
+const pipeline = wgx.createRenderPipeline({
+  shader,
+  vertex: {
+    entryPoint: "vertexMain",
+    buffers: [{
+      arrayStride: 12,
+      attributes: [{ shaderLocation: 0, offset: 0, format: "float32x3" }]
+    }]
+  },
+  fragment: {
+    entryPoint: "fragmentMain"
+  },
+  primitive: {
+    topology: "triangle-list",
+    frontFace: "ccw",
+    cullMode: "back"
+  }
+})
+```
+
+The WebGPU backend creates a native render pipeline. The WebGL2 backend links a program once and lazily caches VAOs by pipeline and buffer binding combination.
+
+## Render Passes
+
+```ts
+wgx.render({ clearColor: [0, 0, 0, 1] }, pass => {
+  pass.setPipeline(pipeline)
+  pass.setVertexBuffer(0, vertexBuffer)
+  pass.setIndexBuffer(indexBuffer, "uint16")
+  pass.drawIndexed(indices.length)
+})
+```
+
+WGX keeps the pass callback synchronous. This keeps native command/pass lifetimes explicit and prevents work from escaping the active render pass accidentally.
+
+## Resource Ownership
+
+All high-level resources are tracked by their creating device:
+
+```ts
+buffer.destroy()
+shader.destroy()
+pipeline.destroy()
+wgx.dispose()
+```
+
+Individual `destroy()` calls are idempotent. `wgx.dispose()` releases every still-owned resource and can also be called repeatedly.
+
+## Portable API Overview
+
+| API | Purpose |
+| --- | --- |
+| `createWGX` | Select WebGPU/WebGL2 and create one graphics device |
+| `WGXCapabilities` | Normalize important backend limits and feature availability |
+| `createBuffer` | Allocate, update and track portable GPU buffers |
+| `createShader` | Hold backend-specific WGSL/GLSL shader sources/resources |
+| `createRenderPipeline` | Build one portable draw pipeline |
+| `render` | Encode one presentation render pass |
+| `WGXRenderPass` | Bind pipelines/buffers and issue indexed or non-indexed draws |
+| `dispose` | Release all resources owned by the WGX device |
+
+## Backend Support
+
+| Capability | WebGPU | WebGL2 |
+| --- | --- | --- |
+| Automatic backend selection | Yes | Yes, as fallback |
+| Vertex/index buffers | Yes | Yes |
+| Buffer updates | Yes | Yes |
+| Render pipelines | Yes | Yes |
+| Indexed drawing | Yes | Yes |
+| Instanced drawing | Yes | Yes |
+| Portable vertex layouts | Yes | Yes |
+| Native resource escape hatch | Yes | Yes |
+| Compute capability reporting | Yes | Reports unsupported |
+| Timestamp-query capability reporting | Feature-dependent | Extension-dependent |
+| Portable textures/bind groups | Not yet in the common layer | Available through low-level WebGL2 helpers |
+
+## Low-level WebGL2 API
+
+The original WebGL2 helper layer remains available for cases that need direct native constants, textures, framebuffers, uniforms, vertex arrays, context lifecycle handling, or manual resource ownership.
+
+You can import these helpers from the package root or focused subpaths such as `@obvia/wgx/framebuffer`, `@obvia/wgx/uniform`, and `@obvia/wgx/vertex-array`.
+
+### API Overview
 
 | Module | Purpose |
 | --- | --- |
@@ -72,7 +257,7 @@ toolkit.dispose()
 | Render | Clear, viewport, indexed and instanced draw calls |
 | Shader | Shader creation, compilation, validation and cleanup |
 | Texture | 2D texture creation, updates and sampler parameters |
-| Toolkit | High-level setup, resource tracking, rendering and cleanup |
+| Toolkit | High-level WebGL2 setup, resource tracking, rendering and cleanup |
 | Uniform | Scalars, vectors, matrices, samplers and WebGL2 buffers |
 | Vertex Array | Attribute layouts, index bindings and scoped VAO state |
 
@@ -1284,10 +1469,10 @@ GPU resources remain caller-owned. Delete buffers, shaders, programs, textures a
 
 ## Compatibility
 
-- Modern browsers with WebGL2.
-- TypeScript 5.9+ declarations are bundled.
+- WebGPU is used when available and selected; WebGL2 is the portable rendering fallback.
+- TypeScript declarations are bundled with the package.
 - ESM and CommonJS builds are provided.
-- Node.js 20+ is required for package tooling; rendering requires a browser WebGL context.
+- Node.js 20+ is required for package tooling; rendering requires a browser graphics context.
 
 ## Development
 
@@ -1302,7 +1487,7 @@ pnpm pack --dry-run
 
 1. Run `pnpm check` and `pnpm pack --dry-run`.
 2. Confirm `package.json` and `changelog.md` contain the target version.
-3. Commit, tag the release as `v0.1.0`, and push the tag.
+3. Commit, tag the release as `v0.2.0`, and push the tag.
 4. GitHub Actions validates and publishes the public package with npm provenance.
 
 ## License

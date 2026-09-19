@@ -12,9 +12,9 @@ pnpm check
 
 ## Changes
 
-- Keep helpers small, typed and close to native WebGL semantics.
+- Keep helpers small, typed and close to the native WebGPU/WebGL2 semantics they wrap.
 - Preserve the default non-throwing contract and support `strict: true` for fallible operations.
-- Add tests for success, failure and WebGL1/WebGL2 feature boundaries.
+- Add tests for success, failure, backend ownership and WebGPU/WebGL2 feature boundaries.
 - Document every public export in `readme.md` using the existing module → API → function format.
 - Do not introduce runtime dependencies without prior discussion.
 
