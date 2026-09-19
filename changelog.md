@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.8.1 - 2026-09-19
+
+### Fixed
+
+- Resolve the `@obvia/wgx` TypeScript path alias with an explicit relative target so Bun does not require `baseUrl` for test imports.
+- Register `very-happy-dom` through the local Bun test preload with `GlobalRegistrator` instead of relying on a package subpath preload during test startup.
+
 ## 0.8.0 - 2026-09-19
 
 ### Added

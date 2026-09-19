@@ -1652,7 +1652,7 @@ Tests run with `bun:test`; DOM and canvas globals are registered through `very-h
 
 1. Run `bun run check`, `bun run test`, `bun run coverage`, and `bun run pack`.
 2. Confirm `package.json` and `changelog.md` contain the target version.
-3. Commit, tag the release as `v0.8.0`, and publish the GitHub release.
+3. Commit, tag the release as `v0.8.1`, and publish the GitHub release.
 4. GitHub Actions re-runs Bun tests, TypeScript checks, and the tsdown build before publishing with npm provenance.
 
 ## License
