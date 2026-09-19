@@ -1,5 +1,6 @@
 import { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
+import { getUniformLocation } from "../utility/get-uniform-location"
 
 /**
  * Configuration options for setting a matrix uniform
@@ -87,7 +88,7 @@ export function setUniformMatrix(
   const { name, matrix, transpose = false, strict = false } = options
 
   // Get the uniform location from the shader program by name
-  const location = context.getUniformLocation(program, name)
+  const location = getUniformLocation(context, program, name)
 
   // If the uniform location is not found, handle the error
   if (location === null) {

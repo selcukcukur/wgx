@@ -44,6 +44,7 @@ export {
   linkProgram,
   useProgram,
   validateProgram,
+  type UseProgramOptions,
   type LinkProgramOptions,
   type ProgramSourceOptions
 } from "./program"

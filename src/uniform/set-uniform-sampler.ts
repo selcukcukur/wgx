@@ -1,5 +1,6 @@
 import { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
+import { getUniformLocation } from "../utility/get-uniform-location"
 
 /**
  * Configuration options for setting a sampler uniform
@@ -66,8 +67,8 @@ export function setUniformSampler(
     return
   }
 
-  // Find the uniform location in the shader program
-  const location = context.getUniformLocation(program, name)
+  // Resolve the uniform location from the per-program cache
+  const location = getUniformLocation(context, program, name)
 
   // If uniform is not found, delegate to centralized error handler
   if (location === null) {

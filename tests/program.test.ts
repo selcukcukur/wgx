@@ -72,6 +72,17 @@ describe("shader and program", () => {
     expect(context.deleteProgram).toHaveBeenCalledWith(program)
   })
 
+  it("validates program activation only when requested", () => {
+    const context = createWebGL2Mock()
+    const program = {} as WebGLProgram
+
+    useProgram(context, program)
+    expect(context.validateProgram).not.toHaveBeenCalled()
+
+    useProgram(context, program, { validate: true })
+    expect(context.validateProgram).toHaveBeenCalledOnce()
+  })
+
   it("rejects null link inputs", () => {
     const context = createWebGL2Mock()
     expect(linkProgram(context, null, { vertexShader: null, fragmentShader: null })).toBe(false)

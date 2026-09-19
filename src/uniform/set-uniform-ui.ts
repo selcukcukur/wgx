@@ -1,5 +1,6 @@
 import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
+import { getUniformLocation } from "../utility/get-uniform-location"
 
 /**
  * Configuration options for setting an unsigned integer uniform (WebGL2)
@@ -79,7 +80,7 @@ export function setUniformUi(
   }
 
   // Get the uniform location from the shader program by name
-  const location = context.getUniformLocation(program, name)
+  const location = getUniformLocation(context, program, name)
 
   // If the uniform location is not found, handle the error
   if (location === null) {
