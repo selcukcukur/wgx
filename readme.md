@@ -174,6 +174,10 @@ const pipeline = wgx.createRenderPipeline({
   fragment: {
     entryPoint: "fragmentMain"
   },
+  depth: {
+    depthWriteEnabled: true,
+    depthCompare: "less"
+  },
   primitive: {
     topology: "triangle-list",
     frontFace: "ccw",
@@ -182,7 +186,7 @@ const pipeline = wgx.createRenderPipeline({
 })
 ```
 
-The WebGPU backend creates a native render pipeline. The WebGL2 backend links a program once and lazily caches VAOs by pipeline and buffer binding combination.
+The WebGPU backend creates a native render pipeline. The WebGL2 backend links a program once and lazily caches VAOs by pipeline and buffer binding combination. Optional depth state is translated to WebGPU `depth24plus` pipeline state and WebGL2 `DEPTH_TEST`, depth-write, and depth-compare state without changing the application-facing descriptor.
 
 ## Textures, Samplers and Bind Groups
 
@@ -240,7 +244,7 @@ Uniform-buffer offsets and ranges are validated against `wgx.capabilities.unifor
 ## Render Passes
 
 ```ts
-wgx.render({ clearColor: [0, 0, 0, 1] }, pass => {
+wgx.render({ clearColor: [0, 0, 0, 1], clearDepth: 1 }, pass => {
   pass.setPipeline(pipeline)
   pass.setBindGroup(0, bindings)
   pass.setVertexBuffer(0, vertexBuffer)
@@ -249,7 +253,9 @@ wgx.render({ clearColor: [0, 0, 0, 1] }, pass => {
 })
 ```
 
-WGX keeps the pass callback synchronous. This keeps native command/pass lifetimes explicit and prevents work from escaping the active render pass accidentally.
+WGX enforces a synchronous, scoped render callback. Returning a promise, re-entering `render()` on the same device, or using a pass after its callback has returned throws before additional backend work is submitted. Vertex and instance ranges are also validated against the bound portable buffers before draw submission.
+
+When depth pipelines are used, `clearDepth` accepts values from `0` through `1`. WebGPU keeps a managed `depth24plus` presentation attachment and recreates it when the canvas dimensions change. WebGL2 uses the context depth buffer and rejects depth pipelines or depth clears when the context was created with depth disabled.
 
 ## Resource Ownership
 
@@ -290,7 +296,7 @@ The native escape hatch is intentionally available, but direct WebGL2 mutations 
 | `createTexture` | Allocate and update portable RGBA8 textures |
 | `createSampler` | Create portable texture sampling state |
 | `createShader` | Hold backend-specific WGSL/GLSL shader sources/resources |
-| `createRenderPipeline` | Build one portable draw pipeline |
+| `createRenderPipeline` | Build one portable draw pipeline, including cull/front-face and optional depth state |
 | `createBindGroup` | Bind uniform buffers, textures and samplers to a pipeline |
 | `render` | Encode one presentation render pass |
 | `WGXRenderPass` | Bind pipelines/resources and issue indexed or non-indexed draws |
@@ -309,6 +315,8 @@ The native escape hatch is intentionally available, but direct WebGL2 mutations 
 | Indexed drawing | Yes | Yes |
 | Instanced drawing | Yes | Yes |
 | Portable vertex layouts | Yes | Yes |
+| Depth compare/write state | Yes, `depth24plus` attachment | Yes, context depth buffer |
+| Depth clearing | Yes | Yes |
 | RGBA8 textures and partial updates | Yes | Yes |
 | Portable samplers | Yes | Yes |
 | Uniform-buffer bind groups | Yes | Yes, with explicit GLSL block mapping |
@@ -1568,7 +1576,7 @@ pnpm pack --dry-run
 
 1. Run `pnpm check` and `pnpm pack --dry-run`.
 2. Confirm `package.json` and `changelog.md` contain the target version.
-3. Commit, tag the release as `v0.3.0`, and push the tag.
+3. Commit, tag the release as `v0.4.0`, and push the tag.
 4. GitHub Actions validates and publishes the public package with npm provenance.
 
 ## License
