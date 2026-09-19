@@ -113,6 +113,8 @@ Every device exposes a normalized capability snapshot:
 
 ```ts
 console.log(wgx.backend)
+console.log(wgx.capabilities.depth)
+console.log(wgx.capabilities.stencil)
 console.log(wgx.capabilities.compute)
 console.log(wgx.capabilities.timestampQuery)
 console.log(wgx.capabilities.maxTextureSize)
@@ -183,6 +185,16 @@ const pipeline = wgx.createRenderPipeline({
     depthWriteEnabled: true,
     depthCompare: "less"
   },
+  stencil: {
+    front: {
+      compare: "equal",
+      failOp: "keep",
+      depthFailOp: "keep",
+      passOp: "replace"
+    },
+    readMask: 0xff,
+    writeMask: 0xff
+  },
   primitive: {
     topology: "triangle-list",
     frontFace: "ccw",
@@ -191,7 +203,20 @@ const pipeline = wgx.createRenderPipeline({
 })
 ```
 
-The WebGPU backend creates a native render pipeline. The WebGL2 backend links a program once and lazily caches VAOs by pipeline and buffer binding combination. Optional depth state is translated to WebGPU `depth24plus` pipeline state and WebGL2 `DEPTH_TEST`, depth-write, and depth-compare state without changing the application-facing descriptor. Fragment blend state and color write masks are also portable; WebGL2 caches the matching blend equations, factors, enablement, and `colorMask` state instead of rebinding unchanged output state on each draw.
+The WebGPU backend creates a native render pipeline. The WebGL2 backend links a program once and lazily caches VAOs by pipeline and buffer binding combination. Optional depth and stencil state is translated to a managed WebGPU `depth24plus-stencil8` attachment and the matching WebGL2 depth/stencil state without changing the application-facing descriptor. Fragment blend state and color write masks are also portable; WebGL2 caches the matching blend equations, factors, enablement, and write masks instead of rebinding unchanged output state on each draw.
+
+Indexed `line-strip` and `triangle-strip` pipelines must declare `primitive.stripIndexFormat` as `uint16` or `uint32`. WebGPU fixes this value at pipeline creation time, so WGX validates the same rule on WebGL2 and rejects a bound index buffer whose format does not match.
+
+WebGL2 stencil buffers are opt-in context state. Applications that use portable stencil pipelines on the fallback backend should request one while creating WGX:
+
+```ts
+const wgx = await createWGX({
+  canvas,
+  webgl2: { stencil: true }
+})
+```
+
+The actual context result is exposed through `wgx.capabilities.stencil`; WGX rejects stencil pipelines and clears when the selected WebGL2 context does not provide a stencil buffer.
 
 ## Textures, Samplers and Bind Groups
 
@@ -252,9 +277,11 @@ Uniform-buffer offsets and ranges are validated against `wgx.capabilities.unifor
 wgx.render({
   clearColor: [0, 0, 0, 1],
   clearDepth: 1,
+  clearStencil: 0,
   scissor: [32, 32, 640, 360]
 }, pass => {
   pass.setPipeline(pipeline)
+  pass.setStencilReference(1)
   pass.setBindGroup(0, bindings)
   pass.setVertexBuffer(0, vertexBuffer)
   pass.setIndexBuffer(indexBuffer, "uint16")
@@ -264,7 +291,7 @@ wgx.render({
 
 WGX enforces a synchronous, scoped render callback. Returning a promise, re-entering `render()` on the same device, or using a pass after its callback has returned throws before additional backend work is submitted. Vertex and instance ranges are also validated against the bound portable buffers before draw submission.
 
-When depth pipelines are used, `clearDepth` accepts values from `0` through `1`. WebGPU keeps a managed `depth24plus` presentation attachment and recreates it when the canvas dimensions change. WebGL2 uses the context depth buffer and rejects depth pipelines or depth clears when the context was created with depth disabled.
+When depth pipelines are used, `clearDepth` accepts values from `0` through `1`. `clearStencil` and `setStencilReference()` accept unsigned 32-bit integer values. WebGPU keeps one managed `depth24plus-stencil8` presentation attachment and recreates it when the canvas dimensions change. WebGL2 uses the context depth/stencil buffers and rejects depth or stencil work when the requested attachment is unavailable.
 
 `scissor` uses an integer `[x, y, width, height]` rectangle and is applied after attachment clears. This matches WebGPU render-pass clear behavior: a previous pipeline color write mask or WebGL2 scissor state cannot accidentally restrict the next pass clear.
 
@@ -307,10 +334,10 @@ The native escape hatch is intentionally available, but direct WebGL2 mutations 
 | `createTexture` | Allocate and update portable RGBA8 textures |
 | `createSampler` | Create portable texture sampling state |
 | `createShader` | Hold backend-specific WGSL/GLSL shader sources/resources |
-| `createRenderPipeline` | Build one portable draw pipeline, including cull/front-face, blend/write-mask and optional depth state |
+| `createRenderPipeline` | Build one portable draw pipeline, including cull/front-face, blend/write-mask and optional depth/stencil state |
 | `createBindGroup` | Bind uniform buffers, textures and samplers to a pipeline |
-| `render` | Encode one presentation render pass with clear, viewport and scissor state |
-| `WGXRenderPass` | Bind pipelines/resources and issue indexed or non-indexed draws |
+| `render` | Encode one presentation render pass with color/depth/stencil clear, viewport and scissor state |
+| `WGXRenderPass` | Bind pipelines/resources, set stencil reference and issue indexed or non-indexed draws |
 | `state` / `lost` | Observe the common graphics-device lifecycle |
 | `invalidateState` | Reset cached WebGL2 state after direct native mutations |
 | `dispose` | Release all resources owned by the WGX device |
@@ -326,8 +353,11 @@ The native escape hatch is intentionally available, but direct WebGL2 mutations 
 | Indexed drawing | Yes | Yes |
 | Instanced drawing | Yes | Yes |
 | Portable vertex layouts | Yes | Yes |
-| Depth compare/write state | Yes, `depth24plus` attachment | Yes, context depth buffer |
+| Indexed strip format validation | Yes | Yes |
+| Depth compare/write state | Yes, managed depth/stencil attachment | Yes, context depth buffer |
 | Depth clearing | Yes | Yes |
+| Stencil compare/operations/masks | Yes, managed depth/stencil attachment | Yes, when context stencil buffer is enabled |
+| Stencil clearing/reference | Yes | Yes, when context stencil buffer is enabled |
 | Color/alpha blending | Yes | Yes |
 | Color write masks | Yes | Yes |
 | Render-pass scissor rectangles | Yes | Yes |
