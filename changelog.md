@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.3.0 - 2026-09-19
+
+### Added
+
+- Portable `rgba8unorm` 2D textures with validated initial uploads and partial region updates across WebGPU and WebGL2.
+- Portable sampler resources with shared filtering and address-mode descriptors.
+- Pipeline-owned bind groups for uniform buffers, sampled textures, and samplers, including explicit WebGL2 uniform-block, sampler-uniform, and texture-unit mappings.
+- Normalized `uniformBufferOffsetAlignment` capability reporting and aligned uniform-buffer range validation.
+- Common device lifecycle reporting through `state` and `lost` for WebGPU device loss and WebGL2 context loss.
+- `invalidateState()` for safely resynchronizing the WebGL2 state cache after direct native API mutations.
+
+### Performance
+
+- Extended WebGL2 state tracking to texture units, texture bindings, sampler bindings, uniform-buffer ranges, and sampler uniform assignments.
+- Reused cached portable binding state instead of rebinding unchanged WebGL2 resources on repeated render passes.
+
+### Fixed
+
+- Aligned portable buffer creation and write validation with the four-byte requirements shared by the WebGPU upload path.
+- Added vertex-buffer offset, index-buffer offset, vertex-layout stride, attribute-offset, and attribute-range validation before backend submission.
+- Allowed `auto` backend selection to fall back to WebGL2 when WebGPU adapter or device initialization fails while preserving explicit WebGPU failures.
+- Prevented lost or disposed devices from creating, updating, or rendering portable resources.
+- Unbound destroyed WebGL2 textures and samplers from tracked units before native deletion.
+
+### Documentation
+
+- Added portable texture, sampler, bind-group, uniform-buffer alignment, device-loss, and native state invalidation guidance.
+- Updated the backend support matrix and portable API overview for the 0.3.0 surface.
+
 ## 0.2.0 - 2026-09-19
 
 ### Breaking

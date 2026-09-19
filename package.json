@@ -1,7 +1,7 @@
 {
   "sideEffects": false,
   "name": "@obvia/wgx",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Type-safe WebGPU and WebGL2 toolkit with portable rendering primitives, explicit backend selection, resource safety, and low-overhead native access",
   "keywords": ["webgpu", "webgl2", "graphics", "gpu", "shader", "render-pipeline", "rendering", "typescript", "type-safe", "tree-shakable"],
   "license": "MIT",
