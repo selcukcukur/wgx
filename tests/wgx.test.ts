@@ -105,6 +105,54 @@ describe("WGX WebGL2 backend", () => {
     })).toThrow("exceeds its vertex buffer stride")
   })
 
+  it("binds uniform buffers, textures, and samplers through one portable bind group", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const uniforms = wgx.createBuffer({ size: 256, usage: ["uniform"] })
+    const texture = wgx.createTexture({
+      width: 2,
+      height: 2,
+      data: new Uint8Array(16)
+    })
+    texture.write(new Uint8Array([255, 255, 255, 255]), { x: 1, y: 1, width: 1, height: 1 })
+    const sampler = wgx.createSampler({ minFilter: "nearest" })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({ shader })
+    const bindGroup = wgx.createBindGroup({
+      pipeline,
+      index: 0,
+      entries: [
+        { binding: 0, buffer: uniforms, webgl2: { uniformBlock: "Globals" } },
+        { binding: 1, texture, webgl2: { uniform: "uTexture", unit: 0 } },
+        { binding: 2, sampler, webgl2: { unit: 0 } }
+      ]
+    })
+
+    wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.setBindGroup(0, bindGroup)
+      pass.draw(3)
+    })
+
+    expect(context.texSubImage2D).toHaveBeenCalledOnce()
+    expect(context.uniformBlockBinding).toHaveBeenCalledWith(pipeline.native, 0, 0)
+    expect(context.bindBufferRange).toHaveBeenCalledWith(context.UNIFORM_BUFFER, 0, uniforms.native, 0, 256)
+    expect(context.uniform1i).toHaveBeenCalledWith(expect.any(Object), 0)
+    expect(context.bindSampler).toHaveBeenCalledWith(0, sampler.native)
+
+    texture.destroy()
+    expect(() => wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.setBindGroup(0, bindGroup)
+      pass.draw(3)
+    })).toThrow("texture has already been destroyed")
+  })
+
   it("rejects invalid buffer usage and cross-device resources", async () => {
     const firstCanvas = document.createElement("canvas")
     const secondCanvas = document.createElement("canvas")
@@ -132,10 +180,13 @@ describe("WGX WebGL2 backend", () => {
 describe("WGX WebGPU backend", () => {
   it("selects WebGPU first and submits portable render commands", async () => {
     const nativeBuffer = { destroy: vi.fn() }
+    const nativeTexture = { createView: vi.fn(() => ({ kind: "texture-view" })), destroy: vi.fn() }
+    const nativePipeline = { getBindGroupLayout: vi.fn(() => ({ kind: "bind-group-layout" })) }
     const nativePass = {
       setPipeline    : vi.fn(),
       setVertexBuffer: vi.fn(),
       setIndexBuffer : vi.fn(),
+      setBindGroup   : vi.fn(),
       setViewport    : vi.fn(),
       draw           : vi.fn(),
       drawIndexed    : vi.fn(),
@@ -146,16 +197,20 @@ describe("WGX WebGPU backend", () => {
       finish         : vi.fn(() => ({ kind: "command-buffer" }))
     }
     const queue = {
-      writeBuffer: vi.fn(),
-      submit     : vi.fn()
+      writeBuffer : vi.fn(),
+      writeTexture: vi.fn(),
+      submit      : vi.fn()
     }
     const nativeDevice = {
       features: { has: vi.fn((feature: string) => feature === "timestamp-query") },
-      limits: { maxTextureDimension2D: 8192, maxColorAttachments: 8 },
+      limits: { maxTextureDimension2D: 8192, maxColorAttachments: 8, minUniformBufferOffsetAlignment: 256 },
       queue,
       createBuffer        : vi.fn(() => nativeBuffer),
       createShaderModule  : vi.fn(() => ({ kind: "shader-module" })),
-      createRenderPipeline: vi.fn(() => ({ kind: "render-pipeline" })),
+      createRenderPipeline: vi.fn(() => nativePipeline),
+      createTexture       : vi.fn(() => nativeTexture),
+      createSampler       : vi.fn(() => ({ kind: "sampler" })),
+      createBindGroup     : vi.fn(() => ({ kind: "bind-group" })),
       createCommandEncoder: vi.fn(() => commandEncoder)
     }
     const gpu = {
@@ -192,9 +247,22 @@ describe("WGX WebGPU backend", () => {
         }]
       }
     })
+    const uniforms = wgx.createBuffer({ size: 256, usage: ["uniform"] })
+    const texture = wgx.createTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) })
+    const sampler = wgx.createSampler()
+    const bindGroup = wgx.createBindGroup({
+      pipeline,
+      index: 0,
+      entries: [
+        { binding: 0, buffer: uniforms },
+        { binding: 1, texture },
+        { binding: 2, sampler }
+      ]
+    })
 
     wgx.render({ clearColor: [0, 0, 0, 1] }, pass => {
       pass.setPipeline(pipeline)
+      pass.setBindGroup(0, bindGroup)
       pass.setVertexBuffer(0, buffer)
       pass.draw(3)
     })
@@ -203,10 +271,14 @@ describe("WGX WebGPU backend", () => {
     expect(wgx.capabilities.compute).toBe(true)
     expect(canvasContext.configure).toHaveBeenCalled()
     expect(nativePass.draw).toHaveBeenCalledWith(3, 1, 0)
+    expect(nativePass.setBindGroup).toHaveBeenCalledWith(0, bindGroup.native)
+    expect(queue.writeTexture).toHaveBeenCalledOnce()
+    expect(nativeDevice.createBindGroup).toHaveBeenCalledOnce()
     expect(queue.submit).toHaveBeenCalledOnce()
 
     wgx.dispose()
-    expect(nativeBuffer.destroy).toHaveBeenCalledOnce()
+    expect(nativeBuffer.destroy).toHaveBeenCalledTimes(2)
+    expect(nativeTexture.destroy).toHaveBeenCalledOnce()
     expect(canvasContext.unconfigure).toHaveBeenCalledOnce()
   })
 

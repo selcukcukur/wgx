@@ -1,12 +1,19 @@
 import {
+  validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
   validateIndexBufferOffset,
+  validateTextureData,
+  validateTextureSize,
+  validateTextureWrite,
+  validateUniformBufferRange,
   validateVertexBufferLayouts,
   validateVertexBufferOffset
 } from "./internal"
 import type {
   CreateWGXOptions,
+  WGXBindGroup,
+  WGXBindGroupOptions,
   WGXBuffer,
   WGXBufferOptions,
   WGXCapabilities,
@@ -16,8 +23,12 @@ import type {
   WGXRenderPass,
   WGXRenderPipeline,
   WGXRenderPipelineOptions,
+  WGXSampler,
+  WGXSamplerOptions,
   WGXShader,
-  WGXShaderOptions
+  WGXShaderOptions,
+  WGXTexture,
+  WGXTextureOptions
 } from "./type"
 
 interface WebGPUBufferLike {
@@ -25,12 +36,25 @@ interface WebGPUBufferLike {
 }
 
 interface WebGPUShaderModuleLike {}
-interface WebGPURenderPipelineLike {}
+
+interface WebGPUTextureLike {
+  createView(): unknown
+  destroy(): void
+}
+
+interface WebGPUSamplerLike {}
+interface WebGPUBindGroupLike {}
+interface WebGPUBindGroupLayoutLike {}
+
+interface WebGPURenderPipelineLike {
+  getBindGroupLayout(index: number): WebGPUBindGroupLayoutLike
+}
 
 interface WebGPURenderPassLike {
   setPipeline(pipeline: WebGPURenderPipelineLike): void
   setVertexBuffer(slot: number, buffer: WebGPUBufferLike, offset?: number): void
   setIndexBuffer(buffer: WebGPUBufferLike, format: WGXIndexFormat, offset?: number): void
+  setBindGroup(index: number, bindGroup: WebGPUBindGroupLike): void
   setViewport(x: number, y: number, width: number, height: number, minDepth: number, maxDepth: number): void
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number): void
   drawIndexed(indexCount: number, instanceCount?: number, firstIndex?: number): void
@@ -44,6 +68,7 @@ interface WebGPUCommandEncoderLike {
 
 interface WebGPUQueueLike {
   writeBuffer(buffer: WebGPUBufferLike, offset: number, data: BufferSource): void
+  writeTexture(destination: unknown, data: ArrayBufferView, dataLayout: unknown, size: unknown): void
   submit(commandBuffers: readonly unknown[]): void
 }
 
@@ -52,11 +77,15 @@ interface WebGPUDeviceLike {
   readonly limits: {
     readonly maxTextureDimension2D?: number
     readonly maxColorAttachments?: number
+    readonly minUniformBufferOffsetAlignment?: number
   }
   readonly queue: WebGPUQueueLike
   createBuffer(descriptor: unknown): WebGPUBufferLike
   createShaderModule(descriptor: unknown): WebGPUShaderModuleLike
   createRenderPipeline(descriptor: unknown): WebGPURenderPipelineLike
+  createTexture(descriptor: unknown): WebGPUTextureLike
+  createSampler(descriptor: unknown): WebGPUSamplerLike
+  createBindGroup(descriptor: unknown): WebGPUBindGroupLike
   createCommandEncoder(): WebGPUCommandEncoderLike
 }
 
@@ -90,6 +119,29 @@ interface WebGPUPipelineResource extends WGXRenderPipeline {
   readonly native: WebGPURenderPipelineLike
 }
 
+interface WebGPUTextureResource extends WGXTexture {
+  readonly owner: symbol
+  readonly native: WebGPUTextureLike
+}
+
+interface WebGPUSamplerResource extends WGXSampler {
+  readonly owner: symbol
+  readonly native: WebGPUSamplerLike
+}
+
+interface WebGPUBindGroupResource extends WGXBindGroup {
+  readonly owner: symbol
+  readonly pipeline: WebGPUPipelineResource
+  readonly native: WebGPUBindGroupLike
+  readonly resources: readonly (WebGPUBufferResource | WebGPUTextureResource | WebGPUSamplerResource)[]
+}
+
+const textureUsageFlags = {
+  copyDst          : 0x02,
+  textureBinding   : 0x04,
+  renderAttachment : 0x10
+} as const
+
 const bufferUsageFlags = {
   copySrc : 0x0004,
   copyDst : 0x0008,
@@ -109,6 +161,14 @@ function resolveBufferUsage(usage: WGXBufferOptions["usage"]): number {
 
   // Initial uploads and later writes both require COPY_DST.
   return flags | bufferUsageFlags.copyDst
+}
+
+/** Resolve portable texture usages to WebGPU texture usage flags. */
+function resolveTextureUsage(usage: WGXTextureOptions["usage"]): number {
+  let flags = textureUsageFlags.copyDst
+  if (usage?.includes("texture-binding")) flags |= textureUsageFlags.textureBinding
+  if (usage?.includes("render-attachment")) flags |= textureUsageFlags.renderAttachment
+  return flags
 }
 
 /** Round buffer allocations to WebGPU's four-byte size alignment. */
@@ -146,13 +206,17 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   const buffers = new Set<WebGPUBufferResource>()
   const shaders = new Set<WebGPUShaderResource>()
   const pipelines = new Set<WebGPUPipelineResource>()
+  const textures = new Set<WebGPUTextureResource>()
+  const samplers = new Set<WebGPUSamplerResource>()
+  const bindGroups = new Set<WebGPUBindGroupResource>()
   let disposed = false
 
   const capabilities: WGXCapabilities = {
     compute             : true,
     timestampQuery      : nativeDevice.features.has("timestamp-query"),
-    maxTextureSize      : Number(nativeDevice.limits.maxTextureDimension2D) || 0,
-    maxColorAttachments : Number(nativeDevice.limits.maxColorAttachments) || 0
+    maxTextureSize               : Number(nativeDevice.limits.maxTextureDimension2D) || 0,
+    maxColorAttachments          : Number(nativeDevice.limits.maxColorAttachments) || 0,
+    uniformBufferOffsetAlignment : Number(nativeDevice.limits.minUniformBufferOffsetAlignment) || 1
   }
 
   const assertBuffer = (buffer: WGXBuffer): WebGPUBufferResource => {
@@ -179,6 +243,33 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       throw new Error("WGX render pipeline belongs to a different device or backend.")
     }
     if (resource.destroyed) throw new Error("WGX render pipeline has already been destroyed.")
+    return resource
+  }
+
+  const assertTexture = (texture: WGXTexture): WebGPUTextureResource => {
+    const resource = texture as WebGPUTextureResource
+    if (resource.owner !== owner || resource.backend !== "webgpu") {
+      throw new Error("WGX texture belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX texture has already been destroyed.")
+    return resource
+  }
+
+  const assertSampler = (sampler: WGXSampler): WebGPUSamplerResource => {
+    const resource = sampler as WebGPUSamplerResource
+    if (resource.owner !== owner || resource.backend !== "webgpu") {
+      throw new Error("WGX sampler belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX sampler has already been destroyed.")
+    return resource
+  }
+
+  const assertBindGroup = (bindGroup: WGXBindGroup): WebGPUBindGroupResource => {
+    const resource = bindGroup as WebGPUBindGroupResource
+    if (resource.owner !== owner || resource.backend !== "webgpu") {
+      throw new Error("WGX bind group belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX bind group has already been destroyed.")
     return resource
   }
 
@@ -294,11 +385,191 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         destroy() {
           if (destroyed) return
           destroyed = true
+          for (const bindGroup of [...bindGroups]) {
+            if (bindGroup.pipeline === resource) bindGroup.destroy()
+          }
           pipelines.delete(resource)
         }
       }
 
       pipelines.add(resource)
+      return resource
+    },
+
+    createTexture(textureOptions: WGXTextureOptions) {
+      if (disposed) throw new Error("WGX device has already been disposed.")
+      const {
+        width,
+        height,
+        format: textureFormat = "rgba8unorm",
+        usage = ["texture-binding"],
+        data
+      } = textureOptions
+
+      validateTextureSize(width, height)
+      if (width > capabilities.maxTextureSize || height > capabilities.maxTextureSize) {
+        throw new Error("WGX texture dimensions exceed the selected backend limit.")
+      }
+      if (usage.length === 0) throw new Error("WGX texture usage must contain at least one flag.")
+      if (data) validateTextureData(data, width, height)
+
+      const native = nativeDevice.createTexture({
+        size: { width, height, depthOrArrayLayers: 1 },
+        format: textureFormat,
+        usage: resolveTextureUsage(usage)
+      })
+      if (data) {
+        nativeDevice.queue.writeTexture(
+          { texture: native },
+          data,
+          { bytesPerRow: width * 4 },
+          { width, height, depthOrArrayLayers: 1 }
+        )
+      }
+
+      let destroyed = false
+      const resource: WebGPUTextureResource = {
+        owner,
+        backend: "webgpu",
+        native,
+        width,
+        height,
+        format: textureFormat,
+        usage: [...usage],
+
+        get destroyed() {
+          return destroyed
+        },
+
+        write(source, writeOptions = {}) {
+          if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          const region = validateTextureWrite(width, height, source, writeOptions)
+          nativeDevice.queue.writeTexture(
+            { texture: native, origin: { x: region.x, y: region.y, z: 0 } },
+            source,
+            { bytesPerRow: region.width * 4 },
+            { width: region.width, height: region.height, depthOrArrayLayers: 1 }
+          )
+        },
+
+        destroy() {
+          if (destroyed) return
+          destroyed = true
+          native.destroy()
+          textures.delete(resource)
+        }
+      }
+
+      textures.add(resource)
+      return resource
+    },
+
+    createSampler(samplerOptions: WGXSamplerOptions = {}) {
+      if (disposed) throw new Error("WGX device has already been disposed.")
+      const native = nativeDevice.createSampler({
+        magFilter    : samplerOptions.magFilter ?? "linear",
+        minFilter    : samplerOptions.minFilter ?? "linear",
+        addressModeU : samplerOptions.addressModeU ?? "clamp-to-edge",
+        addressModeV : samplerOptions.addressModeV ?? "clamp-to-edge"
+      })
+
+      let destroyed = false
+      const resource: WebGPUSamplerResource = {
+        owner,
+        backend: "webgpu",
+        native,
+
+        get destroyed() {
+          return destroyed
+        },
+
+        destroy() {
+          if (destroyed) return
+          destroyed = true
+          samplers.delete(resource)
+        }
+      }
+
+      samplers.add(resource)
+      return resource
+    },
+
+    createBindGroup(bindGroupOptions: WGXBindGroupOptions) {
+      if (disposed) throw new Error("WGX device has already been disposed.")
+      const pipeline = assertPipeline(bindGroupOptions.pipeline)
+      validateBindingIndex(bindGroupOptions.index, "bind-group index")
+
+      const usedBindings = new Set<number>()
+      const entries: Array<{ binding: number; resource: unknown }> = []
+      const resources: Array<WebGPUBufferResource | WebGPUTextureResource | WebGPUSamplerResource> = []
+
+      for (const entry of bindGroupOptions.entries) {
+        validateBindingIndex(entry.binding, "binding number")
+        if (usedBindings.has(entry.binding)) {
+          throw new Error(`WGX binding ${entry.binding} is declared more than once in the bind group.`)
+        }
+        usedBindings.add(entry.binding)
+
+        if ("buffer" in entry) {
+          const buffer = assertBuffer(entry.buffer)
+          if (!buffer.usage.includes("uniform")) {
+            throw new Error("WGX bind-group buffer was not created with `uniform` usage.")
+          }
+
+          const offset = entry.offset ?? 0
+          const size = entry.size ?? buffer.size - offset
+          validateUniformBufferRange(
+            buffer.size,
+            offset,
+            size,
+            capabilities.uniformBufferOffsetAlignment
+          )
+
+          entries.push({ binding: entry.binding, resource: { buffer: buffer.native, offset, size } })
+          resources.push(buffer)
+          continue
+        }
+
+        if ("texture" in entry) {
+          const texture = assertTexture(entry.texture)
+          if (!texture.usage.includes("texture-binding")) {
+            throw new Error("WGX bind-group texture was not created with `texture-binding` usage.")
+          }
+          entries.push({ binding: entry.binding, resource: texture.native.createView() })
+          resources.push(texture)
+          continue
+        }
+
+        const sampler = assertSampler(entry.sampler)
+        entries.push({ binding: entry.binding, resource: sampler.native })
+        resources.push(sampler)
+      }
+
+      const native = nativeDevice.createBindGroup({
+        layout: pipeline.native.getBindGroupLayout(bindGroupOptions.index),
+        entries
+      })
+      let destroyed = false
+      const resource: WebGPUBindGroupResource = {
+        owner,
+        backend: "webgpu",
+        pipeline,
+        index: bindGroupOptions.index,
+        native,
+        resources,
+
+        get destroyed() {
+          return destroyed
+        },
+
+        destroy() {
+          if (destroyed) return
+          destroyed = true
+          bindGroups.delete(resource)
+        }
+      }
+
+      bindGroups.add(resource)
       return resource
     },
 
@@ -335,11 +606,13 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         )
       }
 
+      let pipeline: WebGPUPipelineResource | null = null
       let indexBinding: { buffer: WebGPUBufferResource; format: WGXIndexFormat; offset: number } | null = null
 
       const pass: WGXRenderPass = {
         setPipeline(value) {
-          nativePass.setPipeline(assertPipeline(value).native)
+          pipeline = assertPipeline(value)
+          nativePass.setPipeline(pipeline.native)
         },
 
         setVertexBuffer(slot, buffer, offset = 0) {
@@ -362,7 +635,24 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           nativePass.setIndexBuffer(resource.native, indexFormat, offset)
         },
 
+        setBindGroup(index, value) {
+          validateBindingIndex(index, "bind-group index")
+          if (!pipeline) throw new Error("WGX render pipeline must be set before binding shader resources.")
+          const bindGroup = assertBindGroup(value)
+          if (bindGroup.index !== index) {
+            throw new Error("WGX bind group was created for a different bind-group index.")
+          }
+          if (bindGroup.pipeline !== pipeline) {
+            throw new Error("WGX bind group belongs to a different render pipeline.")
+          }
+          for (const resource of bindGroup.resources) {
+            if (resource.destroyed) throw new Error("WGX bind group references a destroyed resource.")
+          }
+          nativePass.setBindGroup(index, bindGroup.native)
+        },
+
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
+          if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
           if (!Number.isInteger(vertexCount) || vertexCount < 0) {
             throw new Error("WGX vertex count must be a non-negative integer.")
           }
@@ -376,6 +666,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
 
         drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) {
+          if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
           if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
           if (!Number.isInteger(indexCount) || indexCount < 0) {
             throw new Error("WGX index count must be a non-negative integer.")
@@ -408,7 +699,10 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       if (disposed) return
       disposed = true
 
+      for (const bindGroup of [...bindGroups]) bindGroup.destroy()
       for (const pipeline of [...pipelines]) pipeline.destroy()
+      for (const sampler of [...samplers]) sampler.destroy()
+      for (const texture of [...textures]) texture.destroy()
       for (const shader of [...shaders]) shader.destroy()
       for (const buffer of [...buffers]) buffer.destroy()
       context.unconfigure?.()

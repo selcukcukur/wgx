@@ -1,4 +1,4 @@
-import type { WGXBufferUsage, WGXIndexFormat, WGXVertexBufferLayout, WGXVertexFormat } from "./type"
+import type { WGXBufferUsage, WGXIndexFormat, WGXTextureData, WGXVertexBufferLayout, WGXVertexFormat } from "./type"
 
 /** Resolve the byte length of a buffer source without copying its contents. */
 export function getBufferSourceByteLength(data: BufferSource): number {
@@ -97,4 +97,73 @@ export function validateVertexBufferLayouts(layouts: readonly WGXVertexBufferLay
       shaderLocations.add(attribute.shaderLocation)
     }
   })
+}
+
+/** Validate a positive two-dimensional texture size. */
+export function validateTextureSize(width: number, height: number): void {
+  if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
+    throw new Error("WGX texture dimensions must be positive integers.")
+  }
+}
+
+/** Validate RGBA8 pixel data against the requested texture region. */
+export function validateTextureData(data: WGXTextureData, width: number, height: number): void {
+  const required = width * height * 4
+  if (data.byteLength !== required) {
+    throw new Error(`WGX rgba8unorm texture data must contain exactly ${required} bytes.`)
+  }
+}
+
+/** Validate and normalize a texture write region. */
+export function validateTextureWrite(
+  textureWidth: number,
+  textureHeight: number,
+  data: WGXTextureData,
+  options: { x?: number; y?: number; width?: number; height?: number } = {}
+): { x: number; y: number; width: number; height: number } {
+  const x = options.x ?? 0
+  const y = options.y ?? 0
+  const width = options.width ?? textureWidth
+  const height = options.height ?? textureHeight
+
+  if (![x, y, width, height].every(Number.isInteger) || x < 0 || y < 0 || width <= 0 || height <= 0) {
+    throw new Error("WGX texture write region must use non-negative integer offsets and positive integer dimensions.")
+  }
+
+  if (x + width > textureWidth || y + height > textureHeight) {
+    throw new Error("WGX texture write region exceeds the allocated texture size.")
+  }
+
+  validateTextureData(data, width, height)
+  return { x, y, width, height }
+}
+
+/** Validate a shader binding number or bind-group index. */
+export function validateBindingIndex(value: number, label: string): void {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`WGX ${label} must be a non-negative integer.`)
+  }
+}
+
+/** Validate a WebGL2 texture or sampler unit. */
+export function validateTextureUnit(unit: number): void {
+  if (!Number.isInteger(unit) || unit < 0) {
+    throw new Error("WGX WebGL2 texture unit must be a non-negative integer.")
+  }
+}
+
+/** Validate a uniform-buffer subrange against backend alignment and allocation limits. */
+export function validateUniformBufferRange(
+  bufferSize: number,
+  offset: number,
+  size: number,
+  alignment: number
+): void {
+  if (!Number.isInteger(offset) || offset < 0 || offset % alignment !== 0) {
+    throw new Error(`WGX uniform-buffer offset must be aligned to ${alignment} bytes.`)
+  }
+
+  if (!Number.isInteger(size) || size <= 0 || size % 4 !== 0 || offset + size > bufferSize) {
+    throw new Error("WGX uniform-buffer binding range must be four-byte aligned and remain inside the allocated buffer.")
+  }
 }

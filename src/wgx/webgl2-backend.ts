@@ -4,12 +4,20 @@ import { compileShader } from "../shader/compile-shader"
 import {
   validateBufferOptions,
   validateBufferWrite,
+  validateBindingIndex,
   validateIndexBufferOffset,
+  validateTextureData,
+  validateTextureSize,
+  validateTextureUnit,
+  validateTextureWrite,
+  validateUniformBufferRange,
   validateVertexBufferLayouts,
   validateVertexBufferOffset
 } from "./internal"
 import type {
   CreateWGXOptions,
+  WGXBindGroup,
+  WGXBindGroupOptions,
   WGXBuffer,
   WGXBufferHint,
   WGXBufferOptions,
@@ -21,8 +29,12 @@ import type {
   WGXRenderPass,
   WGXRenderPipeline,
   WGXRenderPipelineOptions,
+  WGXSampler,
+  WGXSamplerOptions,
   WGXShader,
   WGXShaderOptions,
+  WGXTexture,
+  WGXTextureOptions,
   WGXVertexAttribute,
   WGXVertexFormat
 } from "./type"
@@ -49,6 +61,39 @@ interface WebGL2PipelineResource extends WGXRenderPipeline {
   readonly vertexArrays: Map<string, WebGLVertexArrayObject>
 }
 
+
+interface WebGL2TextureResource extends WGXTexture {
+  readonly owner: symbol
+  readonly native: WebGLTexture
+}
+
+interface WebGL2SamplerResource extends WGXSampler {
+  readonly owner: symbol
+  readonly native: WebGLSampler
+}
+
+interface WebGL2BindGroupResource extends WGXBindGroup {
+  readonly owner: symbol
+  readonly pipeline: WebGL2PipelineResource
+  readonly native: {
+    buffers: Array<{
+      resource: WebGL2BufferResource
+      bindingPoint: number
+      offset: number
+      size: number
+    }>
+    textures: Array<{
+      resource: WebGL2TextureResource
+      location: WebGLUniformLocation
+      unit: number
+    }>
+    samplers: Array<{
+      resource: WebGL2SamplerResource
+      unit: number
+    }>
+  }
+}
+
 interface VertexBinding {
   buffer: WebGL2BufferResource
   offset: number
@@ -65,6 +110,11 @@ interface WebGL2State {
   viewport: readonly [number, number, number, number] | null
   cullMode: "none" | "front" | "back" | null
   frontFace: "ccw" | "cw" | null
+  activeTextureUnit: number | null
+  textures: Map<number, WebGLTexture | null>
+  samplers: Map<number, WebGLSampler | null>
+  uniformBuffers: Map<number, string>
+  samplerUniforms: Map<WebGLUniformLocation, number>
 }
 
 /** Map a portable buffer hint to the matching WebGL2 usage constant. */
@@ -107,6 +157,21 @@ function resolveVertexFormat(
       : context.FLOAT
 
   return { size, type, integer }
+}
+
+/** Map a portable sampler filter to the matching WebGL2 constant. */
+function resolveFilterMode(context: WebGL2RenderingContext, mode: "nearest" | "linear"): number {
+  return mode === "nearest" ? context.NEAREST : context.LINEAR
+}
+
+/** Map a portable sampler address mode to the matching WebGL2 constant. */
+function resolveAddressMode(
+  context: WebGL2RenderingContext,
+  mode: "clamp-to-edge" | "repeat" | "mirror-repeat"
+): number {
+  if (mode === "repeat") return context.REPEAT
+  if (mode === "mirror-repeat") return context.MIRRORED_REPEAT
+  return context.CLAMP_TO_EDGE
 }
 
 /** Apply one vertex attribute descriptor to the currently bound WebGL2 vertex array. */
@@ -160,21 +225,33 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     copyWriteBuffer : null,
     viewport        : null,
     cullMode        : null,
-    frontFace       : null
+    frontFace       : null,
+    activeTextureUnit: null,
+    textures        : new Map(),
+    samplers        : new Map(),
+    uniformBuffers  : new Map(),
+    samplerUniforms  : new Map()
   }
   const buffers = new Set<WebGL2BufferResource>()
   const shaders = new Set<WebGL2ShaderResource>()
   const pipelines = new Set<WebGL2PipelineResource>()
+  const textures = new Set<WebGL2TextureResource>()
+  const samplers = new Set<WebGL2SamplerResource>()
+  const bindGroups = new Set<WebGL2BindGroupResource>()
   let nextBufferId = 1
   let disposed = false
 
   const maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE) as number
   const maxColorAttachments = context.getParameter(context.MAX_COLOR_ATTACHMENTS) as number
+  const uniformBufferOffsetAlignment = context.getParameter(context.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number
+  const maxTextureUnits = context.getParameter(context.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number
+  const maxUniformBufferBindings = context.getParameter(context.MAX_UNIFORM_BUFFER_BINDINGS) as number
   const capabilities: WGXCapabilities = {
     compute             : false,
     timestampQuery      : typeof context.getExtension === "function" && Boolean(context.getExtension("EXT_disjoint_timer_query_webgl2")),
-    maxTextureSize      : Number(maxTextureSize) || 0,
-    maxColorAttachments : Number(maxColorAttachments) || 0
+    maxTextureSize               : Number(maxTextureSize) || 0,
+    maxColorAttachments          : Number(maxColorAttachments) || 0,
+    uniformBufferOffsetAlignment : Number(uniformBufferOffsetAlignment) || 1
   }
 
   // Keep ownership checks centralized so resources cannot cross WGX devices.
@@ -205,6 +282,33 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     return resource
   }
 
+  const assertTexture = (texture: WGXTexture): WebGL2TextureResource => {
+    const resource = texture as WebGL2TextureResource
+    if (resource.owner !== owner || resource.backend !== "webgl2") {
+      throw new Error("WGX texture belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX texture has already been destroyed.")
+    return resource
+  }
+
+  const assertSampler = (sampler: WGXSampler): WebGL2SamplerResource => {
+    const resource = sampler as WebGL2SamplerResource
+    if (resource.owner !== owner || resource.backend !== "webgl2") {
+      throw new Error("WGX sampler belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX sampler has already been destroyed.")
+    return resource
+  }
+
+  const assertBindGroup = (bindGroup: WGXBindGroup): WebGL2BindGroupResource => {
+    const resource = bindGroup as WebGL2BindGroupResource
+    if (resource.owner !== owner || resource.backend !== "webgl2") {
+      throw new Error("WGX bind group belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX bind group has already been destroyed.")
+    return resource
+  }
+
   const bindCopyWriteBuffer = (buffer: WebGLBuffer | null) => {
     if (state.copyWriteBuffer === buffer) return
     context.bindBuffer(context.COPY_WRITE_BUFFER, buffer)
@@ -215,6 +319,34 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     if (state.program === program) return
     context.useProgram(program)
     state.program = program
+  }
+
+  const bindTextureUnit = (unit: number, texture: WebGLTexture | null) => {
+    if (state.activeTextureUnit !== unit) {
+      context.activeTexture(context.TEXTURE0 + unit)
+      state.activeTextureUnit = unit
+    }
+    if (state.textures.get(unit) === texture) return
+    context.bindTexture(context.TEXTURE_2D, texture)
+    state.textures.set(unit, texture)
+  }
+
+  const bindSamplerUnit = (unit: number, sampler: WebGLSampler | null) => {
+    if (state.samplers.get(unit) === sampler) return
+    context.bindSampler(unit, sampler)
+    state.samplers.set(unit, sampler)
+  }
+
+  const bindUniformBuffer = (
+    bindingPoint: number,
+    buffer: WebGL2BufferResource,
+    offset: number,
+    size: number
+  ) => {
+    const key = `${buffer.id}:${offset}:${size}`
+    if (state.uniformBuffers.get(bindingPoint) === key) return
+    context.bindBufferRange(context.UNIFORM_BUFFER, bindingPoint, buffer.native, offset, size)
+    state.uniformBuffers.set(bindingPoint, key)
   }
 
   const applyPrimitiveState = (pipeline: WebGL2PipelineResource) => {
@@ -253,6 +385,31 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
     context.viewport(viewport[0], viewport[1], viewport[2], viewport[3])
     state.viewport = viewport
+  }
+
+  const applyBindGroup = (bindGroup: WebGL2BindGroupResource) => {
+    if (bindGroup.pipeline.destroyed) {
+      throw new Error("WGX bind group render pipeline has already been destroyed.")
+    }
+
+    for (const entry of bindGroup.native.buffers) {
+      assertBuffer(entry.resource)
+      bindUniformBuffer(entry.bindingPoint, entry.resource, entry.offset, entry.size)
+    }
+
+    for (const entry of bindGroup.native.textures) {
+      assertTexture(entry.resource)
+      bindTextureUnit(entry.unit, entry.resource.native)
+      if (state.samplerUniforms.get(entry.location) !== entry.unit) {
+        context.uniform1i(entry.location, entry.unit)
+        state.samplerUniforms.set(entry.location, entry.unit)
+      }
+    }
+
+    for (const entry of bindGroup.native.samplers) {
+      assertSampler(entry.resource)
+      bindSamplerUnit(entry.unit, entry.resource.native)
+    }
   }
 
   const device: WGXDevice = {
@@ -399,6 +556,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         destroy() {
           if (destroyed) return
           destroyed = true
+          for (const bindGroup of [...bindGroups]) {
+            if (bindGroup.pipeline === resource) bindGroup.destroy()
+          }
           for (const vertexArray of vertexArrays.values()) {
             if (state.vertexArray === vertexArray) bindVertexArray(null)
             context.deleteVertexArray(vertexArray)
@@ -414,6 +574,231 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       }
 
       pipelines.add(resource)
+      return resource
+    },
+
+    createTexture(textureOptions: WGXTextureOptions) {
+      if (disposed) throw new Error("WGX device has already been disposed.")
+      const {
+        width,
+        height,
+        format = "rgba8unorm",
+        usage = ["texture-binding"],
+        data
+      } = textureOptions
+
+      validateTextureSize(width, height)
+      if (width > capabilities.maxTextureSize || height > capabilities.maxTextureSize) {
+        throw new Error("WGX texture dimensions exceed the selected backend limit.")
+      }
+      if (usage.length === 0) throw new Error("WGX texture usage must contain at least one flag.")
+      if (data) validateTextureData(data, width, height)
+
+      const native = context.createTexture()
+      if (!native) throw new Error("Failed to create WebGL2 texture.")
+      bindTextureUnit(0, native)
+      context.texImage2D(
+        context.TEXTURE_2D,
+        0,
+        context.RGBA8,
+        width,
+        height,
+        0,
+        context.RGBA,
+        context.UNSIGNED_BYTE,
+        data ?? null
+      )
+
+      let destroyed = false
+      const resource: WebGL2TextureResource = {
+        owner,
+        backend: "webgl2",
+        native,
+        width,
+        height,
+        format,
+        usage: [...usage],
+
+        get destroyed() {
+          return destroyed
+        },
+
+        write(source, writeOptions = {}) {
+          if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          const region = validateTextureWrite(width, height, source, writeOptions)
+          bindTextureUnit(0, native)
+          context.texSubImage2D(
+            context.TEXTURE_2D,
+            0,
+            region.x,
+            region.y,
+            region.width,
+            region.height,
+            context.RGBA,
+            context.UNSIGNED_BYTE,
+            source
+          )
+        },
+
+        destroy() {
+          if (destroyed) return
+          destroyed = true
+          for (const [unit, texture] of state.textures) {
+            if (texture === native) state.textures.delete(unit)
+          }
+          context.deleteTexture(native)
+          textures.delete(resource)
+        }
+      }
+
+      textures.add(resource)
+      return resource
+    },
+
+    createSampler(samplerOptions: WGXSamplerOptions = {}) {
+      if (disposed) throw new Error("WGX device has already been disposed.")
+      const {
+        magFilter = "linear",
+        minFilter = "linear",
+        addressModeU = "clamp-to-edge",
+        addressModeV = "clamp-to-edge"
+      } = samplerOptions
+      const native = context.createSampler()
+      if (!native) throw new Error("Failed to create WebGL2 sampler.")
+
+      context.samplerParameteri(native, context.TEXTURE_MAG_FILTER, resolveFilterMode(context, magFilter))
+      context.samplerParameteri(native, context.TEXTURE_MIN_FILTER, resolveFilterMode(context, minFilter))
+      context.samplerParameteri(native, context.TEXTURE_WRAP_S, resolveAddressMode(context, addressModeU))
+      context.samplerParameteri(native, context.TEXTURE_WRAP_T, resolveAddressMode(context, addressModeV))
+
+      let destroyed = false
+      const resource: WebGL2SamplerResource = {
+        owner,
+        backend: "webgl2",
+        native,
+
+        get destroyed() {
+          return destroyed
+        },
+
+        destroy() {
+          if (destroyed) return
+          destroyed = true
+          for (const [unit, sampler] of state.samplers) {
+            if (sampler === native) state.samplers.delete(unit)
+          }
+          context.deleteSampler(native)
+          samplers.delete(resource)
+        }
+      }
+
+      samplers.add(resource)
+      return resource
+    },
+
+    createBindGroup(bindGroupOptions: WGXBindGroupOptions) {
+      if (disposed) throw new Error("WGX device has already been disposed.")
+      const pipeline = assertPipeline(bindGroupOptions.pipeline)
+      validateBindingIndex(bindGroupOptions.index, "bind-group index")
+
+      const usedBindings = new Set<number>()
+      const native: WebGL2BindGroupResource["native"] = {
+        buffers: [],
+        textures: [],
+        samplers: []
+      }
+
+      for (const entry of bindGroupOptions.entries) {
+        validateBindingIndex(entry.binding, "binding number")
+        if (usedBindings.has(entry.binding)) {
+          throw new Error(`WGX binding ${entry.binding} is declared more than once in the bind group.`)
+        }
+        usedBindings.add(entry.binding)
+
+        if ("buffer" in entry) {
+          const buffer = assertBuffer(entry.buffer)
+          if (!buffer.usage.includes("uniform")) {
+            throw new Error("WGX bind-group buffer was not created with `uniform` usage.")
+          }
+
+          if (!entry.webgl2) {
+            throw new Error("WGX WebGL2 uniform-buffer bindings require a `webgl2` mapping.")
+          }
+          const bindingPoint = entry.webgl2.bindingPoint ?? entry.binding
+          validateBindingIndex(bindingPoint, "WebGL2 uniform-buffer binding point")
+          if (bindingPoint >= maxUniformBufferBindings) {
+            throw new Error("WGX WebGL2 uniform-buffer binding point exceeds the backend limit.")
+          }
+
+          const offset = entry.offset ?? 0
+          const size = entry.size ?? buffer.size - offset
+          validateUniformBufferRange(
+            buffer.size,
+            offset,
+            size,
+            capabilities.uniformBufferOffsetAlignment
+          )
+
+          const blockIndex = context.getUniformBlockIndex(pipeline.native, entry.webgl2.uniformBlock)
+          if (blockIndex === context.INVALID_INDEX) {
+            throw new Error(`WGX could not find WebGL2 uniform block \`${entry.webgl2.uniformBlock}\`.`)
+          }
+          context.uniformBlockBinding(pipeline.native, blockIndex, bindingPoint)
+          native.buffers.push({ resource: buffer, bindingPoint, offset, size })
+          continue
+        }
+
+        if ("texture" in entry) {
+          const texture = assertTexture(entry.texture)
+          if (!texture.usage.includes("texture-binding")) {
+            throw new Error("WGX bind-group texture was not created with `texture-binding` usage.")
+          }
+          if (!entry.webgl2) {
+            throw new Error("WGX WebGL2 texture bindings require a `webgl2` mapping.")
+          }
+          validateTextureUnit(entry.webgl2.unit)
+          if (entry.webgl2.unit >= maxTextureUnits) {
+            throw new Error("WGX WebGL2 texture unit exceeds the backend limit.")
+          }
+          const location = context.getUniformLocation(pipeline.native, entry.webgl2.uniform)
+          if (!location) {
+            throw new Error(`WGX could not find WebGL2 sampler uniform \`${entry.webgl2.uniform}\`.`)
+          }
+          native.textures.push({ resource: texture, location, unit: entry.webgl2.unit })
+          continue
+        }
+
+        const sampler = assertSampler(entry.sampler)
+        if (!entry.webgl2) {
+          throw new Error("WGX WebGL2 sampler bindings require a `webgl2` mapping.")
+        }
+        validateTextureUnit(entry.webgl2.unit)
+        if (entry.webgl2.unit >= maxTextureUnits) {
+          throw new Error("WGX WebGL2 sampler unit exceeds the backend limit.")
+        }
+        native.samplers.push({ resource: sampler, unit: entry.webgl2.unit })
+      }
+
+      let destroyed = false
+      const resource: WebGL2BindGroupResource = {
+        owner,
+        backend: "webgl2",
+        pipeline,
+        index: bindGroupOptions.index,
+        native,
+
+        get destroyed() {
+          return destroyed
+        },
+
+        destroy() {
+          if (destroyed) return
+          destroyed = true
+          bindGroups.delete(resource)
+        }
+      }
+
+      bindGroups.add(resource)
       return resource
     },
 
@@ -437,12 +822,14 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
       let pipeline: WebGL2PipelineResource | null = null
       const vertexBindings = new Map<number, VertexBinding>()
+      const boundGroups = new Map<number, WebGL2BindGroupResource>()
       let indexBinding: IndexBinding | null = null
 
       const prepareDraw = () => {
         if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
         bindProgram(pipeline.native)
         applyPrimitiveState(pipeline)
+        for (const bindGroup of boundGroups.values()) applyBindGroup(bindGroup)
 
         const layouts = pipeline.options.vertex?.buffers ?? []
         const keyParts = layouts.map((_layout, slot) => {
@@ -484,7 +871,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
       const pass: WGXRenderPass = {
         setPipeline(value) {
-          pipeline = assertPipeline(value)
+          const nextPipeline = assertPipeline(value)
+          if (pipeline !== nextPipeline) boundGroups.clear()
+          pipeline = nextPipeline
         },
 
         setVertexBuffer(slot, buffer, offset = 0) {
@@ -504,6 +893,19 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           }
           validateIndexBufferOffset(resource.size, offset, format)
           indexBinding = { buffer: resource, format, offset }
+        },
+
+        setBindGroup(index, value) {
+          validateBindingIndex(index, "bind-group index")
+          if (!pipeline) throw new Error("WGX render pipeline must be set before binding shader resources.")
+          const bindGroup = assertBindGroup(value)
+          if (bindGroup.index !== index) {
+            throw new Error("WGX bind group was created for a different bind-group index.")
+          }
+          if (bindGroup.pipeline !== pipeline) {
+            throw new Error("WGX bind group belongs to a different render pipeline.")
+          }
+          boundGroups.set(index, bindGroup)
         },
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
@@ -561,13 +963,20 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (disposed) return
       disposed = true
 
+      for (const bindGroup of [...bindGroups]) bindGroup.destroy()
       for (const pipeline of [...pipelines]) pipeline.destroy()
+      for (const sampler of [...samplers]) sampler.destroy()
+      for (const texture of [...textures]) texture.destroy()
       for (const shader of [...shaders]) shader.destroy()
       for (const buffer of [...buffers]) buffer.destroy()
 
       bindVertexArray(null)
       bindCopyWriteBuffer(null)
+      for (const unit of state.samplers.keys()) bindSamplerUnit(unit, null)
+      for (const unit of state.textures.keys()) bindTextureUnit(unit, null)
       state.program = null
+      state.uniformBuffers.clear()
+      state.samplerUniforms.clear()
     }
   }
 

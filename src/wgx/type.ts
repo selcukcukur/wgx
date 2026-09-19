@@ -73,6 +73,11 @@ export interface WGXCapabilities {
    * Maximum simultaneous color attachments
    */
   readonly maxColorAttachments: number
+
+  /**
+   * Required byte alignment for uniform-buffer binding offsets
+   */
+  readonly uniformBufferOffsetAlignment: number
 }
 
 /**
@@ -301,6 +306,264 @@ export interface WGXRenderPipeline {
 }
 
 /**
+ * Portable texture formats supported by the initial WGX texture layer
+ */
+export type WGXTextureFormat = "rgba8unorm"
+
+/**
+ * Portable texture usage flags understood by both WGX backends
+ */
+export type WGXTextureUsage = "texture-binding" | "render-attachment" | "copy-dst"
+
+/**
+ * RGBA8 pixel arrays accepted by portable texture uploads
+ */
+export type WGXTextureData = Uint8Array | Uint8ClampedArray
+
+/**
+ * Portable sampler filtering modes
+ */
+export type WGXFilterMode = "nearest" | "linear"
+
+/**
+ * Portable sampler address modes
+ */
+export type WGXAddressMode = "clamp-to-edge" | "repeat" | "mirror-repeat"
+
+/**
+ * Configuration options for creating a portable 2D texture
+ */
+export interface WGXTextureOptions {
+  /** Texture width in pixels */
+  width: number
+
+  /** Texture height in pixels */
+  height: number
+
+  /**
+   * Texture pixel format
+   *
+   * @default rgba8unorm
+   */
+  format?: WGXTextureFormat
+
+  /**
+   * Intended texture usages
+   *
+   * @default ["texture-binding"]
+   */
+  usage?: readonly WGXTextureUsage[]
+
+  /** Optional initial RGBA8 pixel data */
+  data?: WGXTextureData
+}
+
+/**
+ * Region used while updating a portable texture
+ */
+export interface WGXTextureWriteOptions {
+  /** Horizontal destination offset */
+  x?: number
+
+  /** Vertical destination offset */
+  y?: number
+
+  /** Updated region width */
+  width?: number
+
+  /** Updated region height */
+  height?: number
+}
+
+/**
+ * Portable 2D texture owned by one WGX device
+ */
+export interface WGXTexture {
+  /** Backend that created the resource */
+  readonly backend: WGXBackend
+
+  /** Texture width in pixels */
+  readonly width: number
+
+  /** Texture height in pixels */
+  readonly height: number
+
+  /** Portable pixel format */
+  readonly format: WGXTextureFormat
+
+  /** Declared usage flags */
+  readonly usage: readonly WGXTextureUsage[]
+
+  /** Native backend resource */
+  readonly native: unknown
+
+  /** Whether the resource has already been destroyed */
+  readonly destroyed: boolean
+
+  /** Update a complete or partial RGBA8 texture region */
+  write(data: WGXTextureData, options?: WGXTextureWriteOptions): void
+
+  /** Release the native texture */
+  destroy(): void
+}
+
+/**
+ * Configuration options for creating a portable sampler
+ */
+export interface WGXSamplerOptions {
+  /**
+   * Magnification filtering mode
+   *
+   * @default linear
+   */
+  magFilter?: WGXFilterMode
+
+  /**
+   * Minification filtering mode
+   *
+   * @default linear
+   */
+  minFilter?: WGXFilterMode
+
+  /**
+   * Horizontal address mode
+   *
+   * @default clamp-to-edge
+   */
+  addressModeU?: WGXAddressMode
+
+  /**
+   * Vertical address mode
+   *
+   * @default clamp-to-edge
+   */
+  addressModeV?: WGXAddressMode
+}
+
+/**
+ * Portable texture sampler owned by one WGX device
+ */
+export interface WGXSampler {
+  /** Backend that created the resource */
+  readonly backend: WGXBackend
+
+  /** Native backend resource */
+  readonly native: unknown
+
+  /** Whether the resource has already been destroyed */
+  readonly destroyed: boolean
+
+  /** Release the native sampler */
+  destroy(): void
+}
+
+/**
+ * Uniform-buffer entry used by a portable bind group
+ */
+export interface WGXBufferBindingEntry {
+  /** Shader binding number */
+  binding: number
+
+  /** Uniform buffer resource */
+  buffer: WGXBuffer
+
+  /** Byte offset inside the buffer */
+  offset?: number
+
+  /** Bound byte range */
+  size?: number
+
+  /** Optional WebGL2 mapping for the uniform block */
+  webgl2?: {
+    /** GLSL uniform-block name */
+    uniformBlock: string
+
+    /**
+     * WebGL2 uniform-buffer binding point
+     *
+     * @default binding
+     */
+    bindingPoint?: number
+  }
+}
+
+/**
+ * Sampled-texture entry used by a portable bind group
+ */
+export interface WGXTextureBindingEntry {
+  /** Shader binding number */
+  binding: number
+
+  /** Sampled texture resource */
+  texture: WGXTexture
+
+  /** Optional WebGL2 mapping for the sampler uniform */
+  webgl2?: {
+    /** GLSL sampler uniform name */
+    uniform: string
+
+    /** WebGL2 texture unit */
+    unit: number
+  }
+}
+
+/**
+ * Sampler entry used by a portable bind group
+ */
+export interface WGXSamplerBindingEntry {
+  /** Shader binding number */
+  binding: number
+
+  /** Sampler resource */
+  sampler: WGXSampler
+
+  /** Optional WebGL2 mapping for the sampler object */
+  webgl2?: {
+    /** WebGL2 texture unit paired with the sampled texture */
+    unit: number
+  }
+}
+
+/**
+ * Resource entries supported by portable bind groups
+ */
+export type WGXBindGroupEntry = WGXBufferBindingEntry | WGXTextureBindingEntry | WGXSamplerBindingEntry
+
+/**
+ * Configuration options for creating a portable bind group
+ */
+export interface WGXBindGroupOptions {
+  /** Render pipeline whose binding layout is used */
+  pipeline: WGXRenderPipeline
+
+  /** Bind-group index used by the shader */
+  index: number
+
+  /** Resources assigned to shader bindings */
+  entries: readonly WGXBindGroupEntry[]
+}
+
+/**
+ * Portable bind group owned by one WGX device and render pipeline
+ */
+export interface WGXBindGroup {
+  /** Backend that created the resource */
+  readonly backend: WGXBackend
+
+  /** Bind-group index used by the shader */
+  readonly index: number
+
+  /** Native backend representation */
+  readonly native: unknown
+
+  /** Whether the resource has already been destroyed */
+  readonly destroyed: boolean
+
+  /** Release the bind-group resource */
+  destroy(): void
+}
+
+/**
  * Render-pass configuration shared by both backends
  */
 export interface WGXRenderOptions {
@@ -323,6 +586,9 @@ export interface WGXRenderPass {
 
   /** Bind an index buffer */
   setIndexBuffer(buffer: WGXBuffer, format: WGXIndexFormat, offset?: number): void
+
+  /** Bind shader resources for the active render pipeline */
+  setBindGroup(index: number, bindGroup: WGXBindGroup): void
 
   /** Issue a non-indexed draw call */
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number): void
@@ -355,6 +621,15 @@ export interface WGXDevice {
 
   /** Create and track a portable render pipeline */
   createRenderPipeline(options: WGXRenderPipelineOptions): WGXRenderPipeline
+
+  /** Create and track a portable 2D texture */
+  createTexture(options: WGXTextureOptions): WGXTexture
+
+  /** Create and track a portable texture sampler */
+  createSampler(options?: WGXSamplerOptions): WGXSampler
+
+  /** Create and track a portable shader-resource bind group */
+  createBindGroup(options: WGXBindGroupOptions): WGXBindGroup
 
   /** Encode and submit one presentation render pass */
   render(options: WGXRenderOptions, renderCallback: (pass: WGXRenderPass) => void): void
