@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.4.0 - 2026-09-19
+
+### Added
+
+- Portable render-pipeline depth state with shared `depthWriteEnabled` and `depthCompare` configuration across WebGPU and WebGL2.
+- `clearDepth` render-pass support with common zero-to-one validation.
+- Managed WebGPU `depth24plus` presentation attachment that is recreated when canvas dimensions change.
+
+### Performance
+
+- Extended the WebGL2 state cache to depth-test enablement, depth-write state, and depth comparison so unchanged pipeline state is not rebound on repeated draws.
+
+### Fixed
+
+- Enforced synchronous, callback-scoped render-pass lifetimes and rejected nested render passes on the same device.
+- Rejected render-pass use after the owning callback returns instead of allowing commands to escape their native pass lifetime.
+- Aligned vertex, instance, and indexed draw-range validation before backend submission.
+- Added common clear-color and viewport validation before touching backend render state.
+- Rejected portable depth pipelines and depth clears when a WebGL2 context was created without a depth buffer.
+
+### Documentation
+
+- Documented portable depth pipelines, depth clearing, managed WebGPU depth attachments, and enforced render-pass safety.
+- Updated the backend support matrix and release checklist for the 0.4.0 surface.
+
 ## 0.3.0 - 2026-09-19
 
 ### Added
