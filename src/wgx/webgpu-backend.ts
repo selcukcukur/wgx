@@ -8,8 +8,11 @@ import {
   validateDrawCounts,
   validateIndexedDrawRange,
   validateIndexBufferOffset,
+  validatePrimitiveState,
   validateRenderOptions,
+  validateSamplerOptions,
   validateTextureData,
+  validateTextureDescriptor,
   validateTextureSize,
   validateTextureWrite,
   validateUniformBufferRange,
@@ -430,6 +433,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       validateColorTargetState(pipelineOptions.fragment)
       validateDepthState(pipelineOptions.depth)
+      validatePrimitiveState(pipelineOptions.primitive)
       const primitive = pipelineOptions.primitive ?? {}
       const depth = pipelineOptions.depth
       const native = nativeDevice.createRenderPipeline({
@@ -501,7 +505,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       if (width > capabilities.maxTextureSize || height > capabilities.maxTextureSize) {
         throw new Error("WGX texture dimensions exceed the selected backend limit.")
       }
-      if (usage.length === 0) throw new Error("WGX texture usage must contain at least one flag.")
+      validateTextureDescriptor(textureFormat, usage)
       if (data) validateTextureData(data, width, height)
 
       const native = nativeDevice.createTexture({
@@ -558,6 +562,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
 
     createSampler(samplerOptions: WGXSamplerOptions = {}) {
       assertDeviceReady()
+      validateSamplerOptions(samplerOptions)
       const native = nativeDevice.createSampler({
         magFilter    : samplerOptions.magFilter ?? "linear",
         minFilter    : samplerOptions.minFilter ?? "linear",

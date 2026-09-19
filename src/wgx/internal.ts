@@ -1,14 +1,20 @@
 import type {
+  WGXAddressMode,
   WGXBlendFactor,
   WGXBlendOperation,
   WGXBufferUsage,
   WGXColorWrite,
   WGXCompareFunction,
   WGXDepthState,
+  WGXFilterMode,
   WGXIndexFormat,
+  WGXPrimitiveTopology,
   WGXRenderOptions,
   WGXRenderPipelineOptions,
+  WGXSamplerOptions,
   WGXTextureData,
+  WGXTextureFormat,
+  WGXTextureUsage,
   WGXVertexBufferLayout,
   WGXVertexFormat
 } from "./type"
@@ -24,6 +30,8 @@ export function getVertexFormatByteSize(format: WGXVertexFormat): number {
   return components * 4
 }
 
+const bufferUsages = new Set<WGXBufferUsage>(["vertex", "index", "uniform", "copy-src", "copy-dst"])
+
 /** Validate portable buffer creation options before touching a backend API. */
 export function validateBufferOptions(
   data: BufferSource | undefined,
@@ -32,6 +40,13 @@ export function validateBufferOptions(
 ): number {
   if (usage.length === 0) {
     throw new Error("WGX buffer usage must contain at least one flag.")
+  }
+
+  const declaredUsages = new Set<WGXBufferUsage>()
+  for (const value of usage) {
+    if (!bufferUsages.has(value)) throw new Error("WGX buffer usage contains an unsupported flag.")
+    if (declaredUsages.has(value)) throw new Error(`WGX buffer usage \`${value}\` is declared more than once.`)
+    declaredUsages.add(value)
   }
 
   const byteLength = data ? getBufferSourceByteLength(data) : size ?? 0
@@ -119,6 +134,22 @@ export function validateTextureSize(width: number, height: number): void {
   }
 }
 
+const textureFormats = new Set<WGXTextureFormat>(["rgba8unorm"])
+const textureUsages = new Set<WGXTextureUsage>(["texture-binding", "render-attachment", "copy-dst"])
+
+/** Validate portable texture format and usage flags before backend allocation. */
+export function validateTextureDescriptor(format: WGXTextureFormat, usage: readonly WGXTextureUsage[]): void {
+  if (!textureFormats.has(format)) throw new Error("WGX texture format is not supported.")
+  if (usage.length === 0) throw new Error("WGX texture usage must contain at least one flag.")
+
+  const declaredUsages = new Set<WGXTextureUsage>()
+  for (const value of usage) {
+    if (!textureUsages.has(value)) throw new Error("WGX texture usage contains an unsupported flag.")
+    if (declaredUsages.has(value)) throw new Error(`WGX texture usage \`${value}\` is declared more than once.`)
+    declaredUsages.add(value)
+  }
+}
+
 /** Validate RGBA8 pixel data against the requested texture region. */
 export function validateTextureData(data: WGXTextureData, width: number, height: number): void {
   const required = width * height * 4
@@ -178,6 +209,52 @@ export function validateUniformBufferRange(
 
   if (!Number.isInteger(size) || size <= 0 || size % 4 !== 0 || offset + size > bufferSize) {
     throw new Error("WGX uniform-buffer binding range must be four-byte aligned and remain inside the allocated buffer.")
+  }
+}
+
+const filterModes = new Set<WGXFilterMode>(["nearest", "linear"])
+const addressModes = new Set<WGXAddressMode>(["clamp-to-edge", "repeat", "mirror-repeat"])
+
+/** Validate portable sampler state before creating a backend sampler. */
+export function validateSamplerOptions(options: WGXSamplerOptions): void {
+  if (options.magFilter !== undefined && !filterModes.has(options.magFilter)) {
+    throw new Error("WGX sampler magnification filter is not supported.")
+  }
+  if (options.minFilter !== undefined && !filterModes.has(options.minFilter)) {
+    throw new Error("WGX sampler minification filter is not supported.")
+  }
+  if (options.addressModeU !== undefined && !addressModes.has(options.addressModeU)) {
+    throw new Error("WGX sampler horizontal address mode is not supported.")
+  }
+  if (options.addressModeV !== undefined && !addressModes.has(options.addressModeV)) {
+    throw new Error("WGX sampler vertical address mode is not supported.")
+  }
+}
+
+const primitiveTopologies = new Set<WGXPrimitiveTopology>([
+  "point-list",
+  "line-list",
+  "line-strip",
+  "triangle-list",
+  "triangle-strip"
+])
+
+/** Validate portable primitive state before creating a backend pipeline. */
+export function validatePrimitiveState(primitive: WGXRenderPipelineOptions["primitive"]): void {
+  if (!primitive) return
+  if (primitive.topology !== undefined && !primitiveTopologies.has(primitive.topology)) {
+    throw new Error("WGX primitive topology is not supported.")
+  }
+  if (primitive.frontFace !== undefined && primitive.frontFace !== "ccw" && primitive.frontFace !== "cw") {
+    throw new Error("WGX primitive front face is not supported.")
+  }
+  if (
+    primitive.cullMode !== undefined &&
+    primitive.cullMode !== "none" &&
+    primitive.cullMode !== "front" &&
+    primitive.cullMode !== "back"
+  ) {
+    throw new Error("WGX primitive cull mode is not supported.")
   }
 }
 

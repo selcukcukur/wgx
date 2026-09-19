@@ -11,8 +11,11 @@ import {
   validateDrawCounts,
   validateIndexedDrawRange,
   validateIndexBufferOffset,
+  validatePrimitiveState,
   validateRenderOptions,
+  validateSamplerOptions,
   validateTextureData,
+  validateTextureDescriptor,
   validateTextureSize,
   validateTextureUnit,
   validateTextureWrite,
@@ -710,6 +713,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       validateColorTargetState(pipelineOptions.fragment)
       validateDepthState(pipelineOptions.depth)
+      validatePrimitiveState(pipelineOptions.primitive)
       if (pipelineOptions.depth && !depthAvailable) {
         throw new Error("WGX depth pipelines require a WebGL2 context with a depth buffer.")
       }
@@ -784,7 +788,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (width > capabilities.maxTextureSize || height > capabilities.maxTextureSize) {
         throw new Error("WGX texture dimensions exceed the selected backend limit.")
       }
-      if (usage.length === 0) throw new Error("WGX texture usage must contain at least one flag.")
+      validateTextureDescriptor(format, usage)
       if (data) validateTextureData(data, width, height)
 
       const native = context.createTexture()
@@ -853,6 +857,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
     createSampler(samplerOptions: WGXSamplerOptions = {}) {
       assertDeviceReady()
+      validateSamplerOptions(samplerOptions)
       const {
         magFilter = "linear",
         minFilter = "linear",

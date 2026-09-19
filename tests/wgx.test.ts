@@ -103,6 +103,18 @@ describe("WGX WebGL2 backend", () => {
         }]
       }
     })).toThrow("exceeds its vertex buffer stride")
+
+    expect(() => wgx.createBuffer({ size: 16, usage: ["vertex", "vertex"] })).toThrow("declared more than once")
+    expect(() => wgx.createTexture({
+      width: 1,
+      height: 1,
+      usage: ["texture-binding", "texture-binding"]
+    })).toThrow("declared more than once")
+    expect(() => wgx.createSampler({ minFilter: "cubic" as never })).toThrow("minification filter")
+    expect(() => wgx.createRenderPipeline({
+      shader,
+      primitive: { cullMode: "side" as never }
+    })).toThrow("cull mode")
   })
 
   it("binds uniform buffers, textures, and samplers through one portable bind group", async () => {
