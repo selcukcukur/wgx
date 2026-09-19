@@ -23,6 +23,7 @@ import type {
   WGXBufferOptions,
   WGXCapabilities,
   WGXDevice,
+  WGXDeviceLostInfo,
   WGXIndexFormat,
   WGXPrimitiveTopology,
   WGXRenderOptions,
@@ -60,7 +61,6 @@ interface WebGL2PipelineResource extends WGXRenderPipeline {
   readonly options: WGXRenderPipelineOptions
   readonly vertexArrays: Map<string, WebGLVertexArrayObject>
 }
-
 
 interface WebGL2TextureResource extends WGXTexture {
   readonly owner: symbol
@@ -104,13 +104,13 @@ interface IndexBinding extends VertexBinding {
 }
 
 interface WebGL2State {
-  program: WebGLProgram | null
-  vertexArray: WebGLVertexArrayObject | null
-  copyWriteBuffer: WebGLBuffer | null
-  viewport: readonly [number, number, number, number] | null
-  cullMode: "none" | "front" | "back" | null
-  frontFace: "ccw" | "cw" | null
-  activeTextureUnit: number | null
+  program: WebGLProgram | null | undefined
+  vertexArray: WebGLVertexArrayObject | null | undefined
+  copyWriteBuffer: WebGLBuffer | null | undefined
+  viewport: readonly [number, number, number, number] | null | undefined
+  cullMode: "none" | "front" | "back" | null | undefined
+  frontFace: "ccw" | "cw" | null | undefined
+  activeTextureUnit: number | null | undefined
   textures: Map<number, WebGLTexture | null>
   samplers: Map<number, WebGLSampler | null>
   uniformBuffers: Map<number, string>
@@ -219,18 +219,41 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   if (!context) return null
 
   const owner = Symbol("wgx-webgl2-device")
+  let deviceState: "ready" | "lost" | "disposed" = "ready"
+  let resolveLost!: (info: WGXDeviceLostInfo) => void
+  const lost = new Promise<WGXDeviceLostInfo>(resolve => {
+    resolveLost = resolve
+  })
+  const handleContextLost = (event: Event) => {
+    event.preventDefault()
+    if (deviceState !== "ready") return
+    deviceState = "lost"
+    const statusMessage = (event as WebGLContextEvent).statusMessage
+    resolveLost({
+      backend: "webgl2",
+      reason: "context-lost",
+      message: statusMessage || "The WebGL2 context was lost and the WGX device must be recreated."
+    })
+  }
+  canvas.addEventListener("webglcontextlost", handleContextLost)
+
+  const assertDeviceReady = () => {
+    if (deviceState === "disposed") throw new Error("WGX device has already been disposed.")
+    if (deviceState === "lost") throw new Error("WGX device has been lost and must be recreated.")
+  }
+
   const state: WebGL2State = {
-    program         : null,
-    vertexArray     : null,
-    copyWriteBuffer : null,
-    viewport        : null,
-    cullMode        : null,
-    frontFace       : null,
-    activeTextureUnit: null,
-    textures        : new Map(),
-    samplers        : new Map(),
-    uniformBuffers  : new Map(),
-    samplerUniforms  : new Map()
+    program           : null,
+    vertexArray       : null,
+    copyWriteBuffer   : null,
+    viewport          : null,
+    cullMode          : null,
+    frontFace         : null,
+    activeTextureUnit : null,
+    textures          : new Map(),
+    samplers          : new Map(),
+    uniformBuffers    : new Map(),
+    samplerUniforms   : new Map()
   }
   const buffers = new Set<WebGL2BufferResource>()
   const shaders = new Set<WebGL2ShaderResource>()
@@ -239,7 +262,6 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   const samplers = new Set<WebGL2SamplerResource>()
   const bindGroups = new Set<WebGL2BindGroupResource>()
   let nextBufferId = 1
-  let disposed = false
 
   const maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE) as number
   const maxColorAttachments = context.getParameter(context.MAX_COLOR_ATTACHMENTS) as number
@@ -247,8 +269,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   const maxTextureUnits = context.getParameter(context.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number
   const maxUniformBufferBindings = context.getParameter(context.MAX_UNIFORM_BUFFER_BINDINGS) as number
   const capabilities: WGXCapabilities = {
-    compute             : false,
-    timestampQuery      : typeof context.getExtension === "function" && Boolean(context.getExtension("EXT_disjoint_timer_query_webgl2")),
+    compute                      : false,
+    timestampQuery               : typeof context.getExtension === "function" && Boolean(context.getExtension("EXT_disjoint_timer_query_webgl2")),
     maxTextureSize               : Number(maxTextureSize) || 0,
     maxColorAttachments          : Number(maxColorAttachments) || 0,
     uniformBufferOffsetAlignment : Number(uniformBufferOffsetAlignment) || 1
@@ -418,8 +440,14 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     capabilities,
     native: context,
 
+    get state() {
+      return deviceState
+    },
+
+    lost,
+
     createBuffer(bufferOptions: WGXBufferOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const { data, size, usage, hint = "static" } = bufferOptions
       const byteLength = validateBufferOptions(data, size, usage)
       const native = context.createBuffer()
@@ -447,6 +475,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         },
 
         write(source, offset = 0) {
+          assertDeviceReady()
           if (destroyed) throw new Error("WGX buffer has already been destroyed.")
           validateBufferWrite(byteLength, source, offset)
           bindCopyWriteBuffer(native)
@@ -467,7 +496,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     },
 
     createShader(shaderOptions: WGXShaderOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       if (!shaderOptions.webgl2) {
         throw new Error("WGX WebGL2 backend requires `webgl2` shader sources.")
       }
@@ -517,7 +546,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     },
 
     createRenderPipeline(pipelineOptions: WGXRenderPipelineOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const shader = assertShader(pipelineOptions.shader)
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       const native = createProgram(context, { strict: true })
@@ -578,7 +607,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     },
 
     createTexture(textureOptions: WGXTextureOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const {
         width,
         height,
@@ -624,6 +653,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         },
 
         write(source, writeOptions = {}) {
+          assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
           const region = validateTextureWrite(width, height, source, writeOptions)
           bindTextureUnit(0, native)
@@ -643,8 +673,10 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         destroy() {
           if (destroyed) return
           destroyed = true
-          for (const [unit, texture] of state.textures) {
-            if (texture === native) state.textures.delete(unit)
+          for (const [unit, texture] of [...state.textures]) {
+            if (texture !== native) continue
+            bindTextureUnit(unit, null)
+            state.textures.delete(unit)
           }
           context.deleteTexture(native)
           textures.delete(resource)
@@ -656,7 +688,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     },
 
     createSampler(samplerOptions: WGXSamplerOptions = {}) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const {
         magFilter = "linear",
         minFilter = "linear",
@@ -684,8 +716,10 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         destroy() {
           if (destroyed) return
           destroyed = true
-          for (const [unit, sampler] of state.samplers) {
-            if (sampler === native) state.samplers.delete(unit)
+          for (const [unit, sampler] of [...state.samplers]) {
+            if (sampler !== native) continue
+            bindSamplerUnit(unit, null)
+            state.samplers.delete(unit)
           }
           context.deleteSampler(native)
           samplers.delete(resource)
@@ -697,7 +731,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     },
 
     createBindGroup(bindGroupOptions: WGXBindGroupOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const pipeline = assertPipeline(bindGroupOptions.pipeline)
       validateBindingIndex(bindGroupOptions.index, "bind-group index")
 
@@ -806,7 +840,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       input: WGXRenderOptions | ((pass: WGXRenderPass) => void),
       callback?: (pass: WGXRenderPass) => void
     ) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const renderOptions = typeof input === "function" ? {} : input
       const renderCallback = typeof input === "function" ? input : callback
       if (!renderCallback) throw new Error("WGX render callback is required.")
@@ -959,9 +993,25 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       renderCallback(pass)
     },
 
+    invalidateState() {
+      assertDeviceReady()
+      state.program = undefined
+      state.vertexArray = undefined
+      state.copyWriteBuffer = undefined
+      state.viewport = undefined
+      state.cullMode = undefined
+      state.frontFace = undefined
+      state.activeTextureUnit = undefined
+      state.textures.clear()
+      state.samplers.clear()
+      state.uniformBuffers.clear()
+      state.samplerUniforms.clear()
+    },
+
     dispose() {
-      if (disposed) return
-      disposed = true
+      if (deviceState === "disposed") return
+      deviceState = "disposed"
+      canvas.removeEventListener("webglcontextlost", handleContextLost)
 
       for (const bindGroup of [...bindGroups]) bindGroup.destroy()
       for (const pipeline of [...pipelines]) pipeline.destroy()

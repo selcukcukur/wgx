@@ -25,6 +25,8 @@ export type {
   WGXBufferUsage,
   WGXCapabilities,
   WGXDevice,
+  WGXDeviceLostInfo,
+  WGXDeviceState,
   WGXIndexFormat,
   WGXPrimitiveTopology,
   WGXRenderOptions,

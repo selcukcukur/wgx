@@ -18,6 +18,7 @@ import type {
   WGXBufferOptions,
   WGXCapabilities,
   WGXDevice,
+  WGXDeviceLostInfo,
   WGXIndexFormat,
   WGXRenderOptions,
   WGXRenderPass,
@@ -74,6 +75,7 @@ interface WebGPUQueueLike {
 
 interface WebGPUDeviceLike {
   readonly features: { has(feature: string): boolean }
+  readonly lost?: Promise<{ readonly reason?: string; readonly message?: string }>
   readonly limits: {
     readonly maxTextureDimension2D?: number
     readonly maxColorAttachments?: number
@@ -209,11 +211,30 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   const textures = new Set<WebGPUTextureResource>()
   const samplers = new Set<WebGPUSamplerResource>()
   const bindGroups = new Set<WebGPUBindGroupResource>()
-  let disposed = false
+  let deviceState: "ready" | "lost" | "disposed" = "ready"
+  let resolveLost!: (info: WGXDeviceLostInfo) => void
+  const lost = new Promise<WGXDeviceLostInfo>(resolve => {
+    resolveLost = resolve
+  })
+
+  void nativeDevice.lost?.then(info => {
+    if (deviceState !== "ready") return
+    deviceState = "lost"
+    resolveLost({
+      backend: "webgpu",
+      reason: info.reason || "unknown",
+      message: info.message || "The WebGPU device was lost and the WGX device must be recreated."
+    })
+  })
+
+  const assertDeviceReady = () => {
+    if (deviceState === "disposed") throw new Error("WGX device has already been disposed.")
+    if (deviceState === "lost") throw new Error("WGX device has been lost and must be recreated.")
+  }
 
   const capabilities: WGXCapabilities = {
-    compute             : true,
-    timestampQuery      : nativeDevice.features.has("timestamp-query"),
+    compute                      : true,
+    timestampQuery               : nativeDevice.features.has("timestamp-query"),
     maxTextureSize               : Number(nativeDevice.limits.maxTextureDimension2D) || 0,
     maxColorAttachments          : Number(nativeDevice.limits.maxColorAttachments) || 0,
     uniformBufferOffsetAlignment : Number(nativeDevice.limits.minUniformBufferOffsetAlignment) || 1
@@ -279,8 +300,14 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     capabilities,
     native: nativeDevice,
 
+    get state() {
+      return deviceState
+    },
+
+    lost,
+
     createBuffer(bufferOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const { data, size, usage } = bufferOptions
       const requestedSize = validateBufferOptions(data, size, usage)
       const allocatedSize = alignBufferSize(requestedSize)
@@ -303,6 +330,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
 
         write(source, offset = 0) {
+          assertDeviceReady()
           if (destroyed) throw new Error("WGX buffer has already been destroyed.")
           validateBufferWrite(requestedSize, source, offset)
           nativeDevice.queue.writeBuffer(native, offset, source)
@@ -321,7 +349,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     },
 
     createShader(shaderOptions: WGXShaderOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       if (!shaderOptions.webgpu?.trim()) {
         throw new Error("WGX WebGPU backend requires non-empty `webgpu` WGSL source.")
       }
@@ -349,7 +377,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     },
 
     createRenderPipeline(pipelineOptions: WGXRenderPipelineOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const shader = assertShader(pipelineOptions.shader)
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       const primitive = pipelineOptions.primitive ?? {}
@@ -397,7 +425,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     },
 
     createTexture(textureOptions: WGXTextureOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const {
         width,
         height,
@@ -442,6 +470,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
 
         write(source, writeOptions = {}) {
+          assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
           const region = validateTextureWrite(width, height, source, writeOptions)
           nativeDevice.queue.writeTexture(
@@ -465,7 +494,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     },
 
     createSampler(samplerOptions: WGXSamplerOptions = {}) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const native = nativeDevice.createSampler({
         magFilter    : samplerOptions.magFilter ?? "linear",
         minFilter    : samplerOptions.minFilter ?? "linear",
@@ -495,7 +524,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     },
 
     createBindGroup(bindGroupOptions: WGXBindGroupOptions) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const pipeline = assertPipeline(bindGroupOptions.pipeline)
       validateBindingIndex(bindGroupOptions.index, "bind-group index")
 
@@ -577,7 +606,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       input: WGXRenderOptions | ((pass: WGXRenderPass) => void),
       callback?: (pass: WGXRenderPass) => void
     ) {
-      if (disposed) throw new Error("WGX device has already been disposed.")
+      assertDeviceReady()
       const renderOptions = typeof input === "function" ? {} : input
       const renderCallback = typeof input === "function" ? input : callback
       if (!renderCallback) throw new Error("WGX render callback is required.")
@@ -695,9 +724,13 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       nativeDevice.queue.submit([commandEncoder.finish()])
     },
 
+    invalidateState() {
+      assertDeviceReady()
+    },
+
     dispose() {
-      if (disposed) return
-      disposed = true
+      if (deviceState === "disposed") return
+      deviceState = "disposed"
 
       for (const bindGroup of [...bindGroups]) bindGroup.destroy()
       for (const pipeline of [...pipelines]) pipeline.destroy()

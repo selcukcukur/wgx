@@ -51,6 +51,25 @@ export type WGXPrimitiveTopology =
 export type WGXIndexFormat = "uint16" | "uint32"
 
 /**
+ * Runtime state of a WGX device
+ */
+export type WGXDeviceState = "ready" | "lost" | "disposed"
+
+/**
+ * Information reported when the active graphics device is lost
+ */
+export interface WGXDeviceLostInfo {
+  /** Backend that reported the loss */
+  readonly backend: WGXBackend
+
+  /** Backend-specific loss reason */
+  readonly reason: string
+
+  /** Human-readable loss message */
+  readonly message: string
+}
+
+/**
  * Normalized backend capabilities exposed by a WGX device
  */
 export interface WGXCapabilities {
@@ -607,6 +626,12 @@ export interface WGXDevice {
   /** Canvas used for presentation */
   readonly canvas: HTMLCanvasElement
 
+  /** Current device lifecycle state */
+  readonly state: WGXDeviceState
+
+  /** Resolves if the underlying graphics device or context is lost */
+  readonly lost: Promise<WGXDeviceLostInfo>
+
   /** Normalized backend capabilities */
   readonly capabilities: WGXCapabilities
 
@@ -636,6 +661,9 @@ export interface WGXDevice {
 
   /** Encode and submit one presentation render pass without options */
   render(renderCallback: (pass: WGXRenderPass) => void): void
+
+  /** Invalidate cached native state after direct backend API mutations */
+  invalidateState(): void
 
   /** Release every resource owned by the device */
   dispose(): void

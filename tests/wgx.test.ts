@@ -153,6 +153,40 @@ describe("WGX WebGL2 backend", () => {
     })).toThrow("texture has already been destroyed")
   })
 
+  it("tracks context loss and lets native callers invalidate cached WebGL2 state", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({ shader })
+
+    wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+    vi.mocked(context.useProgram).mockClear()
+
+    context.useProgram({ kind: "external-program" } as unknown as WebGLProgram)
+    wgx.invalidateState()
+    wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+    expect(context.useProgram).toHaveBeenCalledTimes(2)
+
+    const lost = wgx.lost
+    canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }))
+    await expect(lost).resolves.toMatchObject({ backend: "webgl2", reason: "context-lost" })
+    expect(wgx.state).toBe("lost")
+    expect(() => wgx.createBuffer({ size: 16, usage: ["vertex"] })).toThrow("must be recreated")
+
+    wgx.dispose()
+    expect(wgx.state).toBe("disposed")
+  })
+
   it("rejects invalid buffer usage and cross-device resources", async () => {
     const firstCanvas = document.createElement("canvas")
     const secondCanvas = document.createElement("canvas")
@@ -201,8 +235,13 @@ describe("WGX WebGPU backend", () => {
       writeTexture: vi.fn(),
       submit      : vi.fn()
     }
+    let resolveNativeLost!: (info: { reason: string; message: string }) => void
+    const nativeLost = new Promise<{ reason: string; message: string }>(resolve => {
+      resolveNativeLost = resolve
+    })
     const nativeDevice = {
       features: { has: vi.fn((feature: string) => feature === "timestamp-query") },
+      lost    : nativeLost,
       limits: { maxTextureDimension2D: 8192, maxColorAttachments: 8, minUniformBufferOffsetAlignment: 256 },
       queue,
       createBuffer        : vi.fn(() => nativeBuffer),
@@ -268,6 +307,7 @@ describe("WGX WebGPU backend", () => {
     })
 
     expect(wgx.backend).toBe("webgpu")
+    expect(wgx.state).toBe("ready")
     expect(wgx.capabilities.compute).toBe(true)
     expect(canvasContext.configure).toHaveBeenCalled()
     expect(nativePass.draw).toHaveBeenCalledWith(3, 1, 0)
@@ -276,10 +316,20 @@ describe("WGX WebGPU backend", () => {
     expect(nativeDevice.createBindGroup).toHaveBeenCalledOnce()
     expect(queue.submit).toHaveBeenCalledOnce()
 
+    resolveNativeLost({ reason: "unknown", message: "GPU device reset" })
+    await expect(wgx.lost).resolves.toMatchObject({
+      backend: "webgpu",
+      reason : "unknown",
+      message: "GPU device reset"
+    })
+    expect(wgx.state).toBe("lost")
+    expect(() => wgx.createBuffer({ size: 16, usage: ["vertex"] })).toThrow("must be recreated")
+
     wgx.dispose()
     expect(nativeBuffer.destroy).toHaveBeenCalledTimes(2)
     expect(nativeTexture.destroy).toHaveBeenCalledOnce()
     expect(canvasContext.unconfigure).toHaveBeenCalledOnce()
+    expect(wgx.state).toBe("disposed")
   })
 
   it("falls back when automatic WebGPU initialization fails", async () => {
