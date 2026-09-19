@@ -792,10 +792,10 @@ export interface WGXRenderOptions {
   /** Color used to clear the active render target before drawing */
   clearColor?: readonly [number, number, number, number]
 
-  /** Optional depth value used to clear the presentation depth attachment */
+  /** Optional depth value used to clear the active depth attachment */
   clearDepth?: number
 
-  /** Optional stencil value used to clear the presentation stencil attachment */
+  /** Optional stencil value used to clear the active stencil attachment */
   clearStencil?: number
 
   /** Explicit viewport rectangle */
@@ -871,10 +871,10 @@ export interface WGXDevice {
   /** Create and track a portable shader-resource bind group */
   createBindGroup(options: WGXBindGroupOptions): WGXBindGroup
 
-  /** Encode and submit one presentation render pass */
+  /** Encode and submit one canvas or texture render pass */
   render(options: WGXRenderOptions, renderCallback: (pass: WGXRenderPass) => void): void
 
-  /** Encode and submit one presentation render pass without options */
+  /** Encode and submit one canvas render pass without options */
   render(renderCallback: (pass: WGXRenderPass) => void): void
 
   /** Invalidate cached native state after direct backend API mutations */

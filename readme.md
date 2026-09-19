@@ -271,6 +271,32 @@ The `binding` values map directly to WebGPU shader bindings. WebGL2 has no equiv
 
 Uniform-buffer offsets and ranges are validated against `wgx.capabilities.uniformBufferOffsetAlignment`. Portable textures currently use `rgba8unorm` and accept typed RGBA8 pixel data.
 
+### Offscreen Render Targets
+
+A portable texture can also be used as a color render target. Pipelines that render offscreen declare the expected texture format explicitly, while presentation pipelines keep the default `canvas` target format:
+
+```ts
+const renderTexture = wgx.createTexture({
+  width: 1024,
+  height: 1024,
+  usage: ["render-attachment", "texture-binding"]
+})
+
+const offscreenPipeline = wgx.createRenderPipeline({
+  shader: sceneShader,
+  fragment: { targetFormat: "rgba8unorm" }
+})
+
+wgx.render({ target: renderTexture, clearColor: [0, 0, 0, 1] }, pass => {
+  pass.setPipeline(offscreenPipeline)
+  pass.draw(3)
+})
+```
+
+The target texture dimensions define the default viewport and the bounds used to validate explicit viewport and scissor rectangles. A pipeline created for `canvas` cannot be submitted to an `rgba8unorm` texture target, and vice versa. This keeps WebGPU attachment-format requirements visible in the portable contract instead of hiding them behind backend-specific behavior.
+
+Textures intended for post-processing normally include both `render-attachment` and `texture-binding` usage. WGX rejects binding the active render target as a sampled texture in the same pass so WebGPU validation errors and WebGL2 feedback loops fail consistently before drawing. WebGL2 creates and caches the required framebuffer/depth-stencil resources lazily and releases them with the owning texture.
+
 ## Render Passes
 
 ```ts
@@ -291,7 +317,7 @@ wgx.render({
 
 WGX enforces a synchronous, scoped render callback. Returning a promise, re-entering `render()` on the same device, or using a pass after its callback has returned throws before additional backend work is submitted. Vertex and instance ranges are also validated against the bound portable buffers before draw submission.
 
-When depth pipelines are used, `clearDepth` accepts values from `0` through `1`. `clearStencil` and `setStencilReference()` accept unsigned 32-bit integer values. WebGPU keeps one managed `depth24plus-stencil8` presentation attachment and recreates it when the canvas dimensions change. WebGL2 uses the context depth/stencil buffers and rejects depth or stencil work when the requested attachment is unavailable.
+When depth pipelines are used, `clearDepth` accepts values from `0` through `1`. `clearStencil` and `setStencilReference()` accept unsigned 32-bit integer values. WebGPU keeps one managed `depth24plus-stencil8` attachment and recreates it when the active canvas or texture target dimensions change. WebGL2 uses the presentation context depth/stencil buffers for canvas rendering and managed framebuffer attachments for texture targets.
 
 `scissor` uses an integer `[x, y, width, height]` rectangle and is applied after attachment clears. This matches WebGPU render-pass clear behavior: a previous pipeline color write mask or WebGL2 scissor state cannot accidentally restrict the next pass clear.
 
@@ -331,12 +357,12 @@ The native escape hatch is intentionally available, but direct WebGL2 mutations 
 | `createWGX` | Select WebGPU/WebGL2 and create one graphics device |
 | `WGXCapabilities` | Normalize important backend limits and feature availability |
 | `createBuffer` | Allocate, update and track portable GPU buffers |
-| `createTexture` | Allocate and update portable RGBA8 textures |
+| `createTexture` | Allocate, update and optionally render into portable RGBA8 textures |
 | `createSampler` | Create portable texture sampling state |
 | `createShader` | Hold backend-specific WGSL/GLSL shader sources/resources |
 | `createRenderPipeline` | Build one portable draw pipeline, including cull/front-face, blend/write-mask and optional depth/stencil state |
 | `createBindGroup` | Bind uniform buffers, textures and samplers to a pipeline |
-| `render` | Encode one presentation render pass with color/depth/stencil clear, viewport and scissor state |
+| `render` | Encode one canvas or texture render pass with color/depth/stencil clear, viewport and scissor state |
 | `WGXRenderPass` | Bind pipelines/resources, set stencil reference and issue indexed or non-indexed draws |
 | `state` / `lost` | Observe the common graphics-device lifecycle |
 | `invalidateState` | Reset cached WebGL2 state after direct native mutations |
@@ -361,6 +387,8 @@ The native escape hatch is intentionally available, but direct WebGL2 mutations 
 | Color/alpha blending | Yes | Yes |
 | Color write masks | Yes | Yes |
 | Render-pass scissor rectangles | Yes | Yes |
+| RGBA8 texture render targets | Yes | Yes, managed framebuffer |
+| Render-target feedback-loop validation | Yes | Yes |
 | RGBA8 textures and partial updates | Yes | Yes |
 | Portable samplers | Yes | Yes |
 | Uniform-buffer bind groups | Yes | Yes, with explicit GLSL block mapping |
@@ -1620,7 +1648,7 @@ pnpm pack --dry-run
 
 1. Run `pnpm check` and `pnpm pack --dry-run`.
 2. Confirm `package.json` and `changelog.md` contain the target version.
-3. Commit, tag the release as `v0.6.0`, and push the tag.
+3. Commit, tag the release as `v0.7.0`, and push the tag.
 4. GitHub Actions validates and publishes the public package with npm provenance.
 
 ## License
