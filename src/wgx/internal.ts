@@ -306,6 +306,10 @@ const colorWrites = new Set<WGXColorWrite>(["red", "green", "blue", "alpha"])
 export function validateColorTargetState(fragment: WGXRenderPipelineOptions["fragment"]): void {
   if (!fragment) return
 
+  if (fragment.targetFormat !== undefined && fragment.targetFormat !== "canvas" && !textureFormats.has(fragment.targetFormat)) {
+    throw new Error("WGX color target format is not supported.")
+  }
+
   if (fragment.blend) {
     for (const component of [fragment.blend.color, fragment.blend.alpha]) {
       if (
@@ -459,7 +463,7 @@ export function validateIndexedDrawRange(
   }
 }
 
-/** Validate render-pass options against the active presentation surface. */
+/** Validate render-pass options against the active render target. */
 export function validateRenderOptions(width: number, height: number, options: WGXRenderOptions): void {
   if (options.clearColor && !options.clearColor.every(Number.isFinite)) {
     throw new Error("WGX clear color values must be finite numbers.")
@@ -478,7 +482,7 @@ export function validateRenderOptions(width: number, height: number, options: WG
       throw new Error("WGX viewport offsets must be non-negative and dimensions must be positive.")
     }
     if (x + viewportWidth > width || y + viewportHeight > height) {
-      throw new Error("WGX viewport exceeds the active presentation surface.")
+      throw new Error("WGX viewport exceeds the active render target.")
     }
   }
 
@@ -491,7 +495,7 @@ export function validateRenderOptions(width: number, height: number, options: WG
       throw new Error("WGX scissor offsets must be non-negative and dimensions must be positive.")
     }
     if (x + scissorWidth > width || y + scissorHeight > height) {
-      throw new Error("WGX scissor rectangle exceeds the active presentation surface.")
+      throw new Error("WGX scissor rectangle exceeds the active render target.")
     }
   }
 }

@@ -429,6 +429,68 @@ describe("WGX WebGL2 backend", () => {
     expect(() => wgx.render(async () => {})).toThrow("must be synchronous")
   })
 
+  it("renders into portable texture targets and rejects render feedback loops", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+    const target = wgx.createTexture({
+      width: 64,
+      height: 32,
+      usage: ["render-attachment", "texture-binding"]
+    })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" }
+    })
+    const bindGroup = wgx.createBindGroup({
+      pipeline,
+      index: 0,
+      entries: [{
+        binding: 0,
+        texture: target,
+        webgl2: { uniform: "uTarget", unit: 0 }
+      }]
+    })
+
+    wgx.render({ target, clearColor: [0, 0, 0, 1] }, pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+
+    expect(context.framebufferTexture2D).toHaveBeenCalledWith(
+      context.FRAMEBUFFER,
+      context.COLOR_ATTACHMENT0,
+      context.TEXTURE_2D,
+      target.native,
+      0
+    )
+    expect(context.renderbufferStorage).toHaveBeenCalledWith(
+      context.RENDERBUFFER,
+      context.DEPTH24_STENCIL8,
+      64,
+      32
+    )
+    expect(context.viewport).toHaveBeenCalledWith(0, 0, 64, 32)
+
+    expect(() => wgx.render({ target }, pass => {
+      pass.setPipeline(pipeline)
+      pass.setBindGroup(0, bindGroup)
+    })).toThrow("cannot be sampled in the same render pass")
+
+    const canvasPipeline = wgx.createRenderPipeline({ shader })
+    expect(() => wgx.render({ target }, pass => {
+      pass.setPipeline(canvasPipeline)
+    })).toThrow("color target format does not match")
+
+    target.destroy()
+    expect(context.deleteFramebuffer).toHaveBeenCalledOnce()
+    expect(context.deleteRenderbuffer).toHaveBeenCalledOnce()
+  })
+
   it("rejects invalid buffer usage and cross-device resources", async () => {
     const firstCanvas = document.createElement("canvas")
     const secondCanvas = document.createElement("canvas")
@@ -606,6 +668,41 @@ describe("WGX WebGPU backend", () => {
     expect(nativeDevice.createBindGroup).toHaveBeenCalledOnce()
     expect(queue.submit).toHaveBeenCalledOnce()
 
+    const renderTarget = wgx.createTexture({
+      width: 64,
+      height: 32,
+      usage: ["render-attachment", "texture-binding"]
+    })
+    const offscreenPipeline = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" }
+    })
+
+    wgx.render({ target: renderTarget, clearColor: [0, 0, 0, 1] }, pass => {
+      pass.setPipeline(offscreenPipeline)
+      pass.draw(3)
+    })
+
+    expect(nativeDevice.createRenderPipeline).toHaveBeenLastCalledWith(expect.objectContaining({
+      fragment: expect.objectContaining({
+        targets: [expect.objectContaining({ format: "rgba8unorm" })]
+      })
+    }))
+    expect(commandEncoder.beginRenderPass).toHaveBeenLastCalledWith(expect.objectContaining({
+      colorAttachments: [expect.objectContaining({ view: { kind: "texture-view" } })]
+    }))
+
+    const feedbackGroup = wgx.createBindGroup({
+      pipeline: offscreenPipeline,
+      index: 0,
+      entries: [{ binding: 0, texture: renderTarget }]
+    })
+    expect(() => wgx.render({ target: renderTarget }, pass => {
+      pass.setPipeline(offscreenPipeline)
+      pass.setBindGroup(0, feedbackGroup)
+    })).toThrow("cannot be sampled in the same render pass")
+    expect(queue.submit).toHaveBeenCalledTimes(2)
+
     expect(() => wgx.render(pass => {
       pass.setPipeline(pipeline)
       pass.setVertexBuffer(0, buffer)
@@ -623,8 +720,8 @@ describe("WGX WebGPU backend", () => {
 
     wgx.dispose()
     expect(nativeBuffer.destroy).toHaveBeenCalledTimes(2)
-    expect(nativeTexture.destroy).toHaveBeenCalledOnce()
-    expect(nativeDepthTexture.destroy).toHaveBeenCalledOnce()
+    expect(nativeTexture.destroy).toHaveBeenCalledTimes(2)
+    expect(nativeDepthTexture.destroy).toHaveBeenCalledTimes(3)
     expect(canvasContext.unconfigure).toHaveBeenCalledOnce()
     expect(wgx.state).toBe("disposed")
   })

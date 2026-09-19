@@ -282,9 +282,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     if (deviceState === "lost") throw new Error("WGX device has been lost and must be recreated.")
   }
 
-  const ensureDepthAttachment = () => {
-    const width = Math.max(1, options.canvas.width)
-    const height = Math.max(1, options.canvas.height)
+  const ensureDepthAttachment = (width: number, height: number) => {
+    width = Math.max(1, width)
+    height = Math.max(1, height)
     if (!depthTexture || depthTextureWidth !== width || depthTextureHeight !== height) {
       depthTexture?.destroy()
       depthTexture = nativeDevice.createTexture({
@@ -455,6 +455,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       const primitive = pipelineOptions.primitive ?? {}
       const depth = pipelineOptions.depth
       const stencil = pipelineOptions.stencil
+      const targetFormat = pipelineOptions.fragment?.targetFormat ?? "canvas"
       const native = nativeDevice.createRenderPipeline({
         layout: "auto",
         vertex: {
@@ -466,7 +467,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           module     : shader.native,
           entryPoint : pipelineOptions.fragment?.entryPoint ?? "fragmentMain",
           targets    : [{
-            format,
+            format    : targetFormat === "canvas" ? format : targetFormat,
             blend     : pipelineOptions.fragment?.blend,
             writeMask : resolveColorWriteMask(pipelineOptions.fragment?.writeMask)
           }]
@@ -704,12 +705,18 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       if (!renderCallback) throw new Error("WGX render callback is required.")
       if (renderActive) throw new Error("WGX render passes cannot be nested on the same device.")
 
-      validateRenderOptions(options.canvas.width, options.canvas.height, renderOptions)
+      const renderTarget = renderOptions.target ? assertTexture(renderOptions.target) : null
+      if (renderTarget && !renderTarget.usage.includes("render-attachment")) {
+        throw new Error("WGX render target texture was not created with `render-attachment` usage.")
+      }
+      const renderWidth = renderTarget?.width ?? options.canvas.width
+      const renderHeight = renderTarget?.height ?? options.canvas.height
+      validateRenderOptions(renderWidth, renderHeight, renderOptions)
       const commandEncoder = nativeDevice.createCommandEncoder()
       const clearColor = renderOptions.clearColor
       const nativePass = commandEncoder.beginRenderPass({
         colorAttachments: [{
-          view       : context.getCurrentTexture().createView(),
+          view       : renderTarget ? renderTarget.native.createView() : context.getCurrentTexture().createView(),
           loadOp     : clearColor ? "clear" : "load",
           clearValue : clearColor
             ? { r: clearColor[0], g: clearColor[1], b: clearColor[2], a: clearColor[3] }
@@ -717,7 +724,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           storeOp: "store"
         }],
         depthStencilAttachment: {
-          view            : ensureDepthAttachment(),
+          view            : ensureDepthAttachment(renderWidth, renderHeight),
           depthLoadOp     : renderOptions.clearDepth !== undefined ? "clear" : "load",
           depthClearValue : renderOptions.clearDepth,
           depthStoreOp    : "store",
@@ -759,7 +766,12 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       const pass: WGXRenderPass = {
         setPipeline(value) {
           assertPassActive()
-          pipeline = assertPipeline(value)
+          const nextPipeline = assertPipeline(value)
+          const targetFormat = renderTarget?.format ?? "canvas"
+          if ((nextPipeline.options.fragment?.targetFormat ?? "canvas") !== targetFormat) {
+            throw new Error("WGX render pipeline color target format does not match the active render target.")
+          }
+          pipeline = nextPipeline
           nativePass.setPipeline(pipeline.native)
         },
 
@@ -799,6 +811,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           }
           for (const resource of bindGroup.resources) {
             if (resource.destroyed) throw new Error("WGX bind group references a destroyed resource.")
+            if (renderTarget && resource === renderTarget) {
+              throw new Error("WGX render target texture cannot be sampled in the same render pass.")
+            }
           }
           nativePass.setBindGroup(index, bindGroup.native)
         },

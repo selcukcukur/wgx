@@ -457,6 +457,16 @@ export interface WGXRenderPipelineOptions {
     /** WebGPU fragment entry point */
     entryPoint?: string
 
+    /**
+     * Color attachment format expected by the fragment stage
+     *
+     * Use `canvas` for presentation passes or a portable texture format for
+     * offscreen texture targets.
+     *
+     * @default canvas
+     */
+    targetFormat?: "canvas" | WGXTextureFormat
+
     /** Optional color and alpha blending state */
     blend?: WGXBlendState
 
@@ -771,7 +781,15 @@ export interface WGXBindGroup {
  * Render-pass configuration shared by both backends
  */
 export interface WGXRenderOptions {
-  /** Color used to clear the presentation target before drawing */
+  /**
+   * Optional texture used as the color render target
+   *
+   * The texture must include `render-attachment` usage. When omitted, the
+   * device renders to its presentation canvas.
+   */
+  target?: WGXTexture
+
+  /** Color used to clear the active render target before drawing */
   clearColor?: readonly [number, number, number, number]
 
   /** Optional depth value used to clear the presentation depth attachment */

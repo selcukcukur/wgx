@@ -25,6 +25,8 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     DEPTH_ATTACHMENT          : 0x8d00,
     DEPTH_BUFFER_BIT          : 0x0100,
     DEPTH_COMPONENT16         : 0x81a5,
+    DEPTH24_STENCIL8          : 0x88f0,
+    DEPTH_STENCIL_ATTACHMENT  : 0x821a,
     DEPTH_TEST                : 0x0b71,
     DYNAMIC_DRAW              : 0x88e8,
     ELEMENT_ARRAY_BUFFER      : 0x8893,
