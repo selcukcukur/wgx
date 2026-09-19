@@ -6,6 +6,7 @@ import {
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
+  validateColorTargetState,
   validateDepthState,
   validateDrawCounts,
   validateIndexedDrawRange,
@@ -25,6 +26,8 @@ import type {
   WGXBindGroup,
   WGXBindGroupOptions,
   WGXBuffer,
+  WGXBlendFactor,
+  WGXBlendOperation,
   WGXBufferHint,
   WGXBufferOptions,
   WGXCapabilities,
@@ -115,8 +118,12 @@ interface WebGL2State {
   vertexArray: WebGLVertexArrayObject | null | undefined
   copyWriteBuffer: WebGLBuffer | null | undefined
   viewport: readonly [number, number, number, number] | null | undefined
+  scissor: readonly [number, number, number, number] | null | undefined
+  scissorTest: boolean | undefined
   cullMode: "none" | "front" | "back" | null | undefined
   frontFace: "ccw" | "cw" | null | undefined
+  blend: string | null | undefined
+  colorWriteMask: string | undefined
   depthTest: boolean | undefined
   depthWrite: boolean | undefined
   depthCompare: WGXCompareFunction | undefined
@@ -179,6 +186,30 @@ function resolveDepthCompare(context: WebGL2RenderingContext, compare: WGXCompar
   if (compare === "greater-equal") return context.GEQUAL
   if (compare === "always") return context.ALWAYS
   return context.LESS
+}
+
+/** Map a portable blend factor to the matching WebGL2 constant. */
+function resolveBlendFactor(context: WebGL2RenderingContext, factor: WGXBlendFactor): number {
+  if (factor === "zero") return context.ZERO
+  if (factor === "src") return context.SRC_COLOR
+  if (factor === "one-minus-src") return context.ONE_MINUS_SRC_COLOR
+  if (factor === "src-alpha") return context.SRC_ALPHA
+  if (factor === "one-minus-src-alpha") return context.ONE_MINUS_SRC_ALPHA
+  if (factor === "dst") return context.DST_COLOR
+  if (factor === "one-minus-dst") return context.ONE_MINUS_DST_COLOR
+  if (factor === "dst-alpha") return context.DST_ALPHA
+  if (factor === "one-minus-dst-alpha") return context.ONE_MINUS_DST_ALPHA
+  if (factor === "src-alpha-saturated") return context.SRC_ALPHA_SATURATE
+  return context.ONE
+}
+
+/** Map a portable blend operation to the matching WebGL2 constant. */
+function resolveBlendOperation(context: WebGL2RenderingContext, operation: WGXBlendOperation): number {
+  if (operation === "subtract") return context.FUNC_SUBTRACT
+  if (operation === "reverse-subtract") return context.FUNC_REVERSE_SUBTRACT
+  if (operation === "min") return context.MIN
+  if (operation === "max") return context.MAX
+  return context.FUNC_ADD
 }
 
 /** Map a portable sampler filter to the matching WebGL2 constant. */
@@ -270,8 +301,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     vertexArray       : null,
     copyWriteBuffer   : null,
     viewport          : null,
+    scissor           : null,
+    scissorTest       : undefined,
     cullMode          : null,
     frontFace         : null,
+    blend             : undefined,
+    colorWriteMask    : undefined,
     depthTest         : undefined,
     depthWrite        : undefined,
     depthCompare      : undefined,
@@ -443,6 +478,51 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     }
   }
 
+  const applyFragmentState = (pipeline: WebGL2PipelineResource) => {
+    const blend = pipeline.options.fragment?.blend
+    if (!blend) {
+      if (state.blend !== null) {
+        context.disable(context.BLEND)
+        state.blend = null
+      }
+    } else {
+      const blendKey = [
+        blend.color.srcFactor,
+        blend.color.dstFactor,
+        blend.color.operation,
+        blend.alpha.srcFactor,
+        blend.alpha.dstFactor,
+        blend.alpha.operation
+      ].join(":")
+
+      if (state.blend === null || state.blend === undefined) context.enable(context.BLEND)
+      if (state.blend !== blendKey) {
+        context.blendFuncSeparate(
+          resolveBlendFactor(context, blend.color.srcFactor),
+          resolveBlendFactor(context, blend.color.dstFactor),
+          resolveBlendFactor(context, blend.alpha.srcFactor),
+          resolveBlendFactor(context, blend.alpha.dstFactor)
+        )
+        context.blendEquationSeparate(
+          resolveBlendOperation(context, blend.color.operation),
+          resolveBlendOperation(context, blend.alpha.operation)
+        )
+        state.blend = blendKey
+      }
+    }
+
+    const writeMask = pipeline.options.fragment?.writeMask ?? ["red", "green", "blue", "alpha"] as const
+    const red = writeMask.includes("red")
+    const green = writeMask.includes("green")
+    const blue = writeMask.includes("blue")
+    const alpha = writeMask.includes("alpha")
+    const writeMaskKey = `${Number(red)}${Number(green)}${Number(blue)}${Number(alpha)}`
+    if (state.colorWriteMask !== writeMaskKey) {
+      context.colorMask(red, green, blue, alpha)
+      state.colorWriteMask = writeMaskKey
+    }
+  }
+
   const bindVertexArray = (vertexArray: WebGLVertexArrayObject | null) => {
     if (state.vertexArray === vertexArray) return
     context.bindVertexArray(vertexArray)
@@ -460,6 +540,32 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
     context.viewport(viewport[0], viewport[1], viewport[2], viewport[3])
     state.viewport = viewport
+  }
+
+  const setScissor = (scissor: readonly [number, number, number, number] | null) => {
+    if (!scissor) {
+      if (state.scissorTest !== false) {
+        context.disable(context.SCISSOR_TEST)
+        state.scissorTest = false
+      }
+      state.scissor = null
+      return
+    }
+
+    if (state.scissorTest !== true) {
+      context.enable(context.SCISSOR_TEST)
+      state.scissorTest = true
+    }
+    if (
+      state.scissor &&
+      state.scissor[0] === scissor[0] &&
+      state.scissor[1] === scissor[1] &&
+      state.scissor[2] === scissor[2] &&
+      state.scissor[3] === scissor[3]
+    ) return
+
+    context.scissor(scissor[0], scissor[1], scissor[2], scissor[3])
+    state.scissor = scissor
   }
 
   const applyBindGroup = (bindGroup: WebGL2BindGroupResource) => {
@@ -602,6 +708,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       assertDeviceReady()
       const shader = assertShader(pipelineOptions.shader)
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
+      validateColorTargetState(pipelineOptions.fragment)
       validateDepthState(pipelineOptions.depth)
       if (pipelineOptions.depth && !depthAvailable) {
         throw new Error("WGX depth pipelines require a WebGL2 context with a depth buffer.")
@@ -910,6 +1017,17 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       const viewport = renderOptions.viewport ?? [0, 0, context.drawingBufferWidth, context.drawingBufferHeight] as const
       setViewport(viewport)
 
+      // Attachment clears must not inherit color masks or scissor state from the previous draw.
+      if (renderOptions.clearColor && state.colorWriteMask !== "1111") {
+        context.colorMask(true, true, true, true)
+        state.colorWriteMask = "1111"
+      }
+      if ((renderOptions.clearColor || renderOptions.clearDepth !== undefined) && state.scissorTest !== false) {
+        context.disable(context.SCISSOR_TEST)
+        state.scissorTest = false
+        state.scissor = null
+      }
+
       let clearMask = 0
       if (renderOptions.clearColor) {
         const [red, green, blue, alpha] = renderOptions.clearColor
@@ -925,6 +1043,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         clearMask |= context.DEPTH_BUFFER_BIT
       }
       if (clearMask !== 0) context.clear(clearMask)
+      setScissor(renderOptions.scissor ?? null)
 
       let pipeline: WebGL2PipelineResource | null = null
       let passActive = true
@@ -950,6 +1069,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
         bindProgram(pipeline.native)
         applyPrimitiveState(pipeline)
+        applyFragmentState(pipeline)
         for (const bindGroup of boundGroups.values()) applyBindGroup(bindGroup)
 
         const keyParts = layouts.map((_layout, slot) => {
@@ -1081,8 +1201,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       state.vertexArray = undefined
       state.copyWriteBuffer = undefined
       state.viewport = undefined
+      state.scissor = undefined
+      state.scissorTest = undefined
       state.cullMode = undefined
       state.frontFace = undefined
+      state.blend = undefined
+      state.colorWriteMask = undefined
       state.depthTest = undefined
       state.depthWrite = undefined
       state.depthCompare = undefined

@@ -3,6 +3,7 @@ import {
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
+  validateColorTargetState,
   validateDepthState,
   validateDrawCounts,
   validateIndexedDrawRange,
@@ -23,6 +24,7 @@ import type {
   WGXBuffer,
   WGXBufferOptions,
   WGXCapabilities,
+  WGXColorWrite,
   WGXDevice,
   WGXDeviceLostInfo,
   WGXIndexFormat,
@@ -63,6 +65,7 @@ interface WebGPURenderPassLike {
   setIndexBuffer(buffer: WebGPUBufferLike, format: WGXIndexFormat, offset?: number): void
   setBindGroup(index: number, bindGroup: WebGPUBindGroupLike): void
   setViewport(x: number, y: number, width: number, height: number, minDepth: number, maxDepth: number): void
+  setScissorRect(x: number, y: number, width: number, height: number): void
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number): void
   drawIndexed(indexCount: number, instanceCount?: number, firstIndex?: number): void
   end(): void
@@ -159,6 +162,13 @@ const bufferUsageFlags = {
   uniform : 0x0040
 } as const
 
+const colorWriteFlags = {
+  red   : 0x1,
+  green : 0x2,
+  blue  : 0x4,
+  alpha : 0x8
+} as const
+
 /** Resolve portable buffer usages to WebGPU buffer usage flags. */
 function resolveBufferUsage(usage: WGXBufferOptions["usage"]): number {
   let flags = 0
@@ -170,6 +180,17 @@ function resolveBufferUsage(usage: WGXBufferOptions["usage"]): number {
 
   // Initial uploads and later writes both require COPY_DST.
   return flags | bufferUsageFlags.copyDst
+}
+
+/** Resolve a portable color write mask to WebGPU color-write flags. */
+function resolveColorWriteMask(writeMask: readonly WGXColorWrite[] | undefined): number {
+  if (!writeMask) return 0xf
+  let flags = 0
+  if (writeMask.includes("red")) flags |= colorWriteFlags.red
+  if (writeMask.includes("green")) flags |= colorWriteFlags.green
+  if (writeMask.includes("blue")) flags |= colorWriteFlags.blue
+  if (writeMask.includes("alpha")) flags |= colorWriteFlags.alpha
+  return flags
 }
 
 /** Resolve portable texture usages to WebGPU texture usage flags. */
@@ -407,6 +428,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       assertDeviceReady()
       const shader = assertShader(pipelineOptions.shader)
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
+      validateColorTargetState(pipelineOptions.fragment)
       validateDepthState(pipelineOptions.depth)
       const primitive = pipelineOptions.primitive ?? {}
       const depth = pipelineOptions.depth
@@ -420,7 +442,11 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         fragment: {
           module     : shader.native,
           entryPoint : pipelineOptions.fragment?.entryPoint ?? "fragmentMain",
-          targets    : [{ format }]
+          targets    : [{
+            format,
+            blend     : pipelineOptions.fragment?.blend,
+            writeMask : resolveColorWriteMask(pipelineOptions.fragment?.writeMask)
+          }]
         },
         primitive: {
           topology  : primitive.topology ?? "triangle-list",
@@ -677,6 +703,14 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           renderOptions.viewport[3],
           0,
           1
+        )
+      }
+      if (renderOptions.scissor) {
+        nativePass.setScissorRect(
+          renderOptions.scissor[0],
+          renderOptions.scissor[1],
+          renderOptions.scissor[2],
+          renderOptions.scissor[3]
         )
       }
 

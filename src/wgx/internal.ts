@@ -1,9 +1,13 @@
 import type {
+  WGXBlendFactor,
+  WGXBlendOperation,
   WGXBufferUsage,
+  WGXColorWrite,
   WGXCompareFunction,
   WGXDepthState,
   WGXIndexFormat,
   WGXRenderOptions,
+  WGXRenderPipelineOptions,
   WGXTextureData,
   WGXVertexBufferLayout,
   WGXVertexFormat
@@ -177,6 +181,50 @@ export function validateUniformBufferRange(
   }
 }
 
+const blendFactors = new Set<WGXBlendFactor>([
+  "zero",
+  "one",
+  "src",
+  "one-minus-src",
+  "src-alpha",
+  "one-minus-src-alpha",
+  "dst",
+  "one-minus-dst",
+  "dst-alpha",
+  "one-minus-dst-alpha",
+  "src-alpha-saturated"
+])
+
+const blendOperations = new Set<WGXBlendOperation>(["add", "subtract", "reverse-subtract", "min", "max"])
+const colorWrites = new Set<WGXColorWrite>(["red", "green", "blue", "alpha"])
+
+/** Validate optional color-target state before creating a backend pipeline. */
+export function validateColorTargetState(fragment: WGXRenderPipelineOptions["fragment"]): void {
+  if (!fragment) return
+
+  if (fragment.blend) {
+    for (const component of [fragment.blend.color, fragment.blend.alpha]) {
+      if (
+        !component ||
+        !blendFactors.has(component.srcFactor) ||
+        !blendFactors.has(component.dstFactor) ||
+        !blendOperations.has(component.operation)
+      ) {
+        throw new Error("WGX blend state contains an unsupported factor or operation.")
+      }
+    }
+  }
+
+  if (fragment.writeMask) {
+    const channels = new Set<WGXColorWrite>()
+    for (const channel of fragment.writeMask) {
+      if (!colorWrites.has(channel)) throw new Error("WGX color write mask contains an unsupported channel.")
+      if (channels.has(channel)) throw new Error(`WGX color write channel \`${channel}\` is declared more than once.`)
+      channels.add(channel)
+    }
+  }
+}
+
 const compareFunctions = new Set<WGXCompareFunction>([
   "never",
   "less",
@@ -278,17 +326,30 @@ export function validateRenderOptions(width: number, height: number, options: WG
     throw new Error("WGX clear depth must be a finite number between zero and one.")
   }
 
-  if (!options.viewport) return
+  if (options.viewport) {
+    const [x, y, viewportWidth, viewportHeight] = options.viewport
+    if (![x, y, viewportWidth, viewportHeight].every(Number.isFinite)) {
+      throw new Error("WGX viewport values must be finite numbers.")
+    }
+    if (x < 0 || y < 0 || viewportWidth <= 0 || viewportHeight <= 0) {
+      throw new Error("WGX viewport offsets must be non-negative and dimensions must be positive.")
+    }
+    if (x + viewportWidth > width || y + viewportHeight > height) {
+      throw new Error("WGX viewport exceeds the active presentation surface.")
+    }
+  }
 
-  const [x, y, viewportWidth, viewportHeight] = options.viewport
-  if (![x, y, viewportWidth, viewportHeight].every(Number.isFinite)) {
-    throw new Error("WGX viewport values must be finite numbers.")
-  }
-  if (x < 0 || y < 0 || viewportWidth <= 0 || viewportHeight <= 0) {
-    throw new Error("WGX viewport offsets must be non-negative and dimensions must be positive.")
-  }
-  if (x + viewportWidth > width || y + viewportHeight > height) {
-    throw new Error("WGX viewport exceeds the active presentation surface.")
+  if (options.scissor) {
+    const [x, y, scissorWidth, scissorHeight] = options.scissor
+    if (![x, y, scissorWidth, scissorHeight].every(Number.isInteger)) {
+      throw new Error("WGX scissor values must be integers.")
+    }
+    if (x < 0 || y < 0 || scissorWidth <= 0 || scissorHeight <= 0) {
+      throw new Error("WGX scissor offsets must be non-negative and dimensions must be positive.")
+    }
+    if (x + scissorWidth > width || y + scissorHeight > height) {
+      throw new Error("WGX scissor rectangle exceeds the active presentation surface.")
+    }
   }
 }
 

@@ -214,6 +214,48 @@ describe("WGX WebGL2 backend", () => {
     expect(() => wgx.render({ clearDepth: 2 }, () => {})).toThrow("between zero and one")
   })
 
+  it("applies portable blend, color-write, and scissor state", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      fragment: {
+        blend: {
+          color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
+          alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" }
+        },
+        writeMask: ["red", "green", "blue"]
+      }
+    })
+
+    wgx.render({ scissor: [8, 12, 320, 240] }, pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+    wgx.render({ clearColor: [0, 0, 0, 1] }, () => {})
+
+    expect(context.enable).toHaveBeenCalledWith(context.BLEND)
+    expect(context.enable).toHaveBeenCalledWith(context.SCISSOR_TEST)
+    expect(context.blendFuncSeparate).toHaveBeenCalledWith(
+      context.SRC_ALPHA,
+      context.ONE_MINUS_SRC_ALPHA,
+      context.ONE,
+      context.ONE_MINUS_SRC_ALPHA
+    )
+    expect(context.blendEquationSeparate).toHaveBeenCalledWith(context.FUNC_ADD, context.FUNC_ADD)
+    expect(context.colorMask).toHaveBeenNthCalledWith(1, true, true, true, false)
+    expect(context.colorMask).toHaveBeenNthCalledWith(2, true, true, true, true)
+    expect(context.scissor).toHaveBeenCalledWith(8, 12, 320, 240)
+    expect(context.disable).toHaveBeenCalledWith(context.SCISSOR_TEST)
+    expect(context.clear).toHaveBeenCalledWith(context.COLOR_BUFFER_BIT)
+    expect(() => wgx.render({ scissor: [0, 0, 641, 480] }, () => {})).toThrow("scissor rectangle exceeds")
+  })
+
   it("validates portable vertex draw ranges before backend submission", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
@@ -310,6 +352,7 @@ describe("WGX WebGPU backend", () => {
       setIndexBuffer : vi.fn(),
       setBindGroup   : vi.fn(),
       setViewport    : vi.fn(),
+      setScissorRect : vi.fn(),
       draw           : vi.fn(),
       drawIndexed    : vi.fn(),
       end            : vi.fn()
@@ -375,6 +418,13 @@ describe("WGX WebGPU backend", () => {
           attributes: [{ shaderLocation: 0, offset: 0, format: "float32x2" }]
         }]
       },
+      fragment: {
+        blend: {
+          color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
+          alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" }
+        },
+        writeMask: ["red", "green", "blue"]
+      },
       depth: { depthWriteEnabled: false, depthCompare: "less-equal" }
     })
     const uniforms = wgx.createBuffer({ size: 256, usage: ["uniform"] })
@@ -390,7 +440,7 @@ describe("WGX WebGPU backend", () => {
       ]
     })
 
-    wgx.render({ clearColor: [0, 0, 0, 1], clearDepth: 1 }, pass => {
+    wgx.render({ clearColor: [0, 0, 0, 1], clearDepth: 1, scissor: [4, 6, 320, 240] }, pass => {
       pass.setPipeline(pipeline)
       pass.setBindGroup(0, bindGroup)
       pass.setVertexBuffer(0, buffer)
@@ -404,8 +454,18 @@ describe("WGX WebGPU backend", () => {
     expect(nativePass.draw).toHaveBeenCalledWith(3, 1, 0)
     expect(nativePass.setBindGroup).toHaveBeenCalledWith(0, bindGroup.native)
     expect(nativeDevice.createRenderPipeline).toHaveBeenCalledWith(expect.objectContaining({
+      fragment: expect.objectContaining({
+        targets: [expect.objectContaining({
+          blend: {
+            color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
+            alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" }
+          },
+          writeMask: 0x7
+        })]
+      }),
       depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less-equal" }
     }))
+    expect(nativePass.setScissorRect).toHaveBeenCalledWith(4, 6, 320, 240)
     expect(commandEncoder.beginRenderPass).toHaveBeenCalledWith(expect.objectContaining({
       depthStencilAttachment: expect.objectContaining({ depthLoadOp: "clear", depthClearValue: 1 })
     }))

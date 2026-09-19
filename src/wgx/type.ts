@@ -64,6 +64,57 @@ export type WGXCompareFunction =
   | "always"
 
 /**
+ * Portable blend factors supported by render pipelines
+ */
+export type WGXBlendFactor =
+  | "zero"
+  | "one"
+  | "src"
+  | "one-minus-src"
+  | "src-alpha"
+  | "one-minus-src-alpha"
+  | "dst"
+  | "one-minus-dst"
+  | "dst-alpha"
+  | "one-minus-dst-alpha"
+  | "src-alpha-saturated"
+
+/**
+ * Portable blend operations supported by render pipelines
+ */
+export type WGXBlendOperation = "add" | "subtract" | "reverse-subtract" | "min" | "max"
+
+/**
+ * One color or alpha blend component
+ */
+export interface WGXBlendComponent {
+  /** Source blend factor */
+  srcFactor: WGXBlendFactor
+
+  /** Destination blend factor */
+  dstFactor: WGXBlendFactor
+
+  /** Blend operation applied to the source and destination */
+  operation: WGXBlendOperation
+}
+
+/**
+ * Portable color and alpha blending state
+ */
+export interface WGXBlendState {
+  /** RGB blending configuration */
+  color: WGXBlendComponent
+
+  /** Alpha blending configuration */
+  alpha: WGXBlendComponent
+}
+
+/**
+ * Portable color channels that may be written by a render pipeline
+ */
+export type WGXColorWrite = "red" | "green" | "blue" | "alpha"
+
+/**
  * Portable depth state used by a render pipeline
  */
 export interface WGXDepthState {
@@ -324,6 +375,12 @@ export interface WGXRenderPipelineOptions {
   fragment?: {
     /** WebGPU fragment entry point */
     entryPoint?: string
+
+    /** Optional color and alpha blending state */
+    blend?: WGXBlendState
+
+    /** Color channels written by the pipeline */
+    writeMask?: readonly WGXColorWrite[]
   }
 
   /** Optional depth-test configuration */
@@ -629,6 +686,9 @@ export interface WGXRenderOptions {
 
   /** Explicit viewport rectangle */
   viewport?: readonly [number, number, number, number]
+
+  /** Optional scissor rectangle applied after attachment clears */
+  scissor?: readonly [number, number, number, number]
 }
 
 /**
