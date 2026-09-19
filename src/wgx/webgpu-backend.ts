@@ -3,6 +3,7 @@ import {
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
+  validateDepthState,
   validateDrawCounts,
   validateIndexedDrawRange,
   validateIndexBufferOffset,
@@ -217,6 +218,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   const textures = new Set<WebGPUTextureResource>()
   const samplers = new Set<WebGPUSamplerResource>()
   const bindGroups = new Set<WebGPUBindGroupResource>()
+  let depthTexture: WebGPUTextureLike | null = null
+  let depthTextureWidth = 0
+  let depthTextureHeight = 0
   let deviceState: "ready" | "lost" | "disposed" = "ready"
   let renderActive = false
   let resolveLost!: (info: WGXDeviceLostInfo) => void
@@ -237,6 +241,22 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   const assertDeviceReady = () => {
     if (deviceState === "disposed") throw new Error("WGX device has already been disposed.")
     if (deviceState === "lost") throw new Error("WGX device has been lost and must be recreated.")
+  }
+
+  const ensureDepthAttachment = () => {
+    const width = Math.max(1, options.canvas.width)
+    const height = Math.max(1, options.canvas.height)
+    if (!depthTexture || depthTextureWidth !== width || depthTextureHeight !== height) {
+      depthTexture?.destroy()
+      depthTexture = nativeDevice.createTexture({
+        size: { width, height, depthOrArrayLayers: 1 },
+        format: "depth24plus",
+        usage: textureUsageFlags.renderAttachment
+      })
+      depthTextureWidth = width
+      depthTextureHeight = height
+    }
+    return depthTexture.createView()
   }
 
   const capabilities: WGXCapabilities = {
@@ -387,7 +407,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       assertDeviceReady()
       const shader = assertShader(pipelineOptions.shader)
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
+      validateDepthState(pipelineOptions.depth)
       const primitive = pipelineOptions.primitive ?? {}
+      const depth = pipelineOptions.depth
       const native = nativeDevice.createRenderPipeline({
         layout: "auto",
         vertex: {
@@ -404,7 +426,14 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           topology  : primitive.topology ?? "triangle-list",
           frontFace : primitive.frontFace ?? "ccw",
           cullMode  : primitive.cullMode ?? "none"
-        }
+        },
+        depthStencil: depth
+          ? {
+              format            : "depth24plus",
+              depthWriteEnabled : depth.depthWriteEnabled ?? true,
+              depthCompare      : depth.depthCompare ?? "less"
+            }
+          : undefined
       })
 
       let destroyed = false
@@ -631,7 +660,13 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             ? { r: clearColor[0], g: clearColor[1], b: clearColor[2], a: clearColor[3] }
             : undefined,
           storeOp: "store"
-        }]
+        }],
+        depthStencilAttachment: {
+          view            : ensureDepthAttachment(),
+          depthLoadOp     : renderOptions.clearDepth !== undefined ? "clear" : "load",
+          depthClearValue : renderOptions.clearDepth,
+          depthStoreOp    : "store"
+        }
       })
 
       if (renderOptions.viewport) {
@@ -764,6 +799,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       for (const texture of [...textures]) texture.destroy()
       for (const shader of [...shaders]) shader.destroy()
       for (const buffer of [...buffers]) buffer.destroy()
+      depthTexture?.destroy()
+      depthTexture = null
       context.unconfigure?.()
     }
   }

@@ -187,6 +187,33 @@ describe("WGX WebGL2 backend", () => {
     expect(wgx.state).toBe("disposed")
   })
 
+  it("applies portable depth state and depth clears", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      depth: { depthWriteEnabled: false, depthCompare: "less-equal" }
+    })
+
+    wgx.render({ clearDepth: 1 }, pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+
+    expect(context.clearDepth).toHaveBeenCalledWith(1)
+    expect(context.clear).toHaveBeenCalledWith(context.DEPTH_BUFFER_BIT)
+    expect(context.enable).toHaveBeenCalledWith(context.DEPTH_TEST)
+    expect(context.depthFunc).toHaveBeenCalledWith(context.LEQUAL)
+    expect(context.depthMask).toHaveBeenNthCalledWith(1, true)
+    expect(context.depthMask).toHaveBeenNthCalledWith(2, false)
+    expect(() => wgx.render({ clearDepth: 2 }, () => {})).toThrow("between zero and one")
+  })
+
   it("validates portable vertex draw ranges before backend submission", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
@@ -275,6 +302,7 @@ describe("WGX WebGPU backend", () => {
   it("selects WebGPU first and submits portable render commands", async () => {
     const nativeBuffer = { destroy: vi.fn() }
     const nativeTexture = { createView: vi.fn(() => ({ kind: "texture-view" })), destroy: vi.fn() }
+    const nativeDepthTexture = { createView: vi.fn(() => ({ kind: "depth-view" })), destroy: vi.fn() }
     const nativePipeline = { getBindGroupLayout: vi.fn(() => ({ kind: "bind-group-layout" })) }
     const nativePass = {
       setPipeline    : vi.fn(),
@@ -307,7 +335,9 @@ describe("WGX WebGPU backend", () => {
       createBuffer        : vi.fn(() => nativeBuffer),
       createShaderModule  : vi.fn(() => ({ kind: "shader-module" })),
       createRenderPipeline: vi.fn(() => nativePipeline),
-      createTexture       : vi.fn(() => nativeTexture),
+      createTexture       : vi.fn((descriptor: unknown) =>
+        (descriptor as { format?: string }).format === "depth24plus" ? nativeDepthTexture : nativeTexture
+      ),
       createSampler       : vi.fn(() => ({ kind: "sampler" })),
       createBindGroup     : vi.fn(() => ({ kind: "bind-group" })),
       createCommandEncoder: vi.fn(() => commandEncoder)
@@ -344,7 +374,8 @@ describe("WGX WebGPU backend", () => {
           arrayStride: 8,
           attributes: [{ shaderLocation: 0, offset: 0, format: "float32x2" }]
         }]
-      }
+      },
+      depth: { depthWriteEnabled: false, depthCompare: "less-equal" }
     })
     const uniforms = wgx.createBuffer({ size: 256, usage: ["uniform"] })
     const texture = wgx.createTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) })
@@ -359,7 +390,7 @@ describe("WGX WebGPU backend", () => {
       ]
     })
 
-    wgx.render({ clearColor: [0, 0, 0, 1] }, pass => {
+    wgx.render({ clearColor: [0, 0, 0, 1], clearDepth: 1 }, pass => {
       pass.setPipeline(pipeline)
       pass.setBindGroup(0, bindGroup)
       pass.setVertexBuffer(0, buffer)
@@ -372,6 +403,12 @@ describe("WGX WebGPU backend", () => {
     expect(canvasContext.configure).toHaveBeenCalled()
     expect(nativePass.draw).toHaveBeenCalledWith(3, 1, 0)
     expect(nativePass.setBindGroup).toHaveBeenCalledWith(0, bindGroup.native)
+    expect(nativeDevice.createRenderPipeline).toHaveBeenCalledWith(expect.objectContaining({
+      depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less-equal" }
+    }))
+    expect(commandEncoder.beginRenderPass).toHaveBeenCalledWith(expect.objectContaining({
+      depthStencilAttachment: expect.objectContaining({ depthLoadOp: "clear", depthClearValue: 1 })
+    }))
     expect(queue.writeTexture).toHaveBeenCalledOnce()
     expect(nativeDevice.createBindGroup).toHaveBeenCalledOnce()
     expect(queue.submit).toHaveBeenCalledOnce()
@@ -394,6 +431,7 @@ describe("WGX WebGPU backend", () => {
     wgx.dispose()
     expect(nativeBuffer.destroy).toHaveBeenCalledTimes(2)
     expect(nativeTexture.destroy).toHaveBeenCalledOnce()
+    expect(nativeDepthTexture.destroy).toHaveBeenCalledOnce()
     expect(canvasContext.unconfigure).toHaveBeenCalledOnce()
     expect(wgx.state).toBe("disposed")
   })

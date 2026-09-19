@@ -6,6 +6,7 @@ import {
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
+  validateDepthState,
   validateDrawCounts,
   validateIndexedDrawRange,
   validateIndexBufferOffset,
@@ -27,6 +28,7 @@ import type {
   WGXBufferHint,
   WGXBufferOptions,
   WGXCapabilities,
+  WGXCompareFunction,
   WGXDevice,
   WGXDeviceLostInfo,
   WGXIndexFormat,
@@ -115,6 +117,9 @@ interface WebGL2State {
   viewport: readonly [number, number, number, number] | null | undefined
   cullMode: "none" | "front" | "back" | null | undefined
   frontFace: "ccw" | "cw" | null | undefined
+  depthTest: boolean | undefined
+  depthWrite: boolean | undefined
+  depthCompare: WGXCompareFunction | undefined
   activeTextureUnit: number | null | undefined
   textures: Map<number, WebGLTexture | null>
   samplers: Map<number, WebGLSampler | null>
@@ -162,6 +167,18 @@ function resolveVertexFormat(
       : context.FLOAT
 
   return { size, type, integer }
+}
+
+/** Map a portable depth comparison function to the matching WebGL2 constant. */
+function resolveDepthCompare(context: WebGL2RenderingContext, compare: WGXCompareFunction): number {
+  if (compare === "never") return context.NEVER
+  if (compare === "equal") return context.EQUAL
+  if (compare === "less-equal") return context.LEQUAL
+  if (compare === "greater") return context.GREATER
+  if (compare === "not-equal") return context.NOTEQUAL
+  if (compare === "greater-equal") return context.GEQUAL
+  if (compare === "always") return context.ALWAYS
+  return context.LESS
 }
 
 /** Map a portable sampler filter to the matching WebGL2 constant. */
@@ -255,6 +272,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     viewport          : null,
     cullMode          : null,
     frontFace         : null,
+    depthTest         : undefined,
+    depthWrite        : undefined,
+    depthCompare      : undefined,
     activeTextureUnit : null,
     textures          : new Map(),
     samplers          : new Map(),
@@ -269,6 +289,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   const bindGroups = new Set<WebGL2BindGroupResource>()
   let nextBufferId = 1
 
+  const contextAttributes = context.getContextAttributes?.()
+  const depthAvailable = contextAttributes?.depth !== false
   const maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE) as number
   const maxColorAttachments = context.getParameter(context.MAX_COLOR_ATTACHMENTS) as number
   const uniformBufferOffsetAlignment = context.getParameter(context.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number
@@ -393,6 +415,31 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     if (state.frontFace !== frontFace) {
       context.frontFace(frontFace === "cw" ? context.CW : context.CCW)
       state.frontFace = frontFace
+    }
+
+    const depth = pipeline.options.depth
+    const depthTest = Boolean(depth)
+    if (state.depthTest !== depthTest) {
+      if (depthTest) {
+        context.enable(context.DEPTH_TEST)
+      } else {
+        context.disable(context.DEPTH_TEST)
+      }
+      state.depthTest = depthTest
+    }
+
+    if (depth) {
+      const depthWrite = depth.depthWriteEnabled ?? true
+      if (state.depthWrite !== depthWrite) {
+        context.depthMask(depthWrite)
+        state.depthWrite = depthWrite
+      }
+
+      const depthCompare = depth.depthCompare ?? "less"
+      if (state.depthCompare !== depthCompare) {
+        context.depthFunc(resolveDepthCompare(context, depthCompare))
+        state.depthCompare = depthCompare
+      }
     }
   }
 
@@ -555,6 +602,10 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       assertDeviceReady()
       const shader = assertShader(pipelineOptions.shader)
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
+      validateDepthState(pipelineOptions.depth)
+      if (pipelineOptions.depth && !depthAvailable) {
+        throw new Error("WGX depth pipelines require a WebGL2 context with a depth buffer.")
+      }
       const native = createProgram(context, { strict: true })
       if (!native) throw new Error("Failed to create WebGL2 render pipeline program.")
 
@@ -853,14 +904,27 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (renderActive) throw new Error("WGX render passes cannot be nested on the same device.")
 
       validateRenderOptions(context.drawingBufferWidth, context.drawingBufferHeight, renderOptions)
+      if (renderOptions.clearDepth !== undefined && !depthAvailable) {
+        throw new Error("WGX depth clearing requires a WebGL2 context with a depth buffer.")
+      }
       const viewport = renderOptions.viewport ?? [0, 0, context.drawingBufferWidth, context.drawingBufferHeight] as const
       setViewport(viewport)
 
+      let clearMask = 0
       if (renderOptions.clearColor) {
         const [red, green, blue, alpha] = renderOptions.clearColor
         context.clearColor(red, green, blue, alpha)
-        context.clear(context.COLOR_BUFFER_BIT)
+        clearMask |= context.COLOR_BUFFER_BIT
       }
+      if (renderOptions.clearDepth !== undefined) {
+        if (state.depthWrite !== true) {
+          context.depthMask(true)
+          state.depthWrite = true
+        }
+        context.clearDepth(renderOptions.clearDepth)
+        clearMask |= context.DEPTH_BUFFER_BIT
+      }
+      if (clearMask !== 0) context.clear(clearMask)
 
       let pipeline: WebGL2PipelineResource | null = null
       let passActive = true
@@ -1019,6 +1083,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       state.viewport = undefined
       state.cullMode = undefined
       state.frontFace = undefined
+      state.depthTest = undefined
+      state.depthWrite = undefined
+      state.depthCompare = undefined
       state.activeTextureUnit = undefined
       state.textures.clear()
       state.samplers.clear()

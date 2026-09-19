@@ -1,5 +1,7 @@
 import type {
   WGXBufferUsage,
+  WGXCompareFunction,
+  WGXDepthState,
   WGXIndexFormat,
   WGXRenderOptions,
   WGXTextureData,
@@ -175,6 +177,28 @@ export function validateUniformBufferRange(
   }
 }
 
+const compareFunctions = new Set<WGXCompareFunction>([
+  "never",
+  "less",
+  "equal",
+  "less-equal",
+  "greater",
+  "not-equal",
+  "greater-equal",
+  "always"
+])
+
+/** Validate optional depth state before creating a backend pipeline. */
+export function validateDepthState(depth: WGXDepthState | undefined): void {
+  if (!depth) return
+  if (depth.depthWriteEnabled !== undefined && typeof depth.depthWriteEnabled !== "boolean") {
+    throw new Error("WGX depth write state must be a boolean.")
+  }
+  if (depth.depthCompare !== undefined && !compareFunctions.has(depth.depthCompare)) {
+    throw new Error("WGX depth comparison function is not supported.")
+  }
+}
+
 /** Validate draw counts shared by indexed and non-indexed render commands. */
 export function validateDrawCounts(count: number, instanceCount: number, first: number, indexed: boolean): void {
   const countLabel = indexed ? "index" : "vertex"
@@ -249,6 +273,9 @@ export function validateIndexedDrawRange(
 export function validateRenderOptions(width: number, height: number, options: WGXRenderOptions): void {
   if (options.clearColor && !options.clearColor.every(Number.isFinite)) {
     throw new Error("WGX clear color values must be finite numbers.")
+  }
+  if (options.clearDepth !== undefined && (!Number.isFinite(options.clearDepth) || options.clearDepth < 0 || options.clearDepth > 1)) {
+    throw new Error("WGX clear depth must be a finite number between zero and one.")
   }
 
   if (!options.viewport) return

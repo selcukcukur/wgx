@@ -24,6 +24,8 @@ export type {
   WGXBufferOptions,
   WGXBufferUsage,
   WGXCapabilities,
+  WGXCompareFunction,
+  WGXDepthState,
   WGXDevice,
   WGXDeviceLostInfo,
   WGXDeviceState,

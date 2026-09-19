@@ -51,6 +51,38 @@ export type WGXPrimitiveTopology =
 export type WGXIndexFormat = "uint16" | "uint32"
 
 /**
+ * Portable depth comparison functions supported by render pipelines
+ */
+export type WGXCompareFunction =
+  | "never"
+  | "less"
+  | "equal"
+  | "less-equal"
+  | "greater"
+  | "not-equal"
+  | "greater-equal"
+  | "always"
+
+/**
+ * Portable depth state used by a render pipeline
+ */
+export interface WGXDepthState {
+  /**
+   * Whether depth writes are enabled
+   *
+   * @default true
+   */
+  depthWriteEnabled?: boolean
+
+  /**
+   * Depth comparison function
+   *
+   * @default less
+   */
+  depthCompare?: WGXCompareFunction
+}
+
+/**
  * Runtime state of a WGX device
  */
 export type WGXDeviceState = "ready" | "lost" | "disposed"
@@ -293,6 +325,9 @@ export interface WGXRenderPipelineOptions {
     /** WebGPU fragment entry point */
     entryPoint?: string
   }
+
+  /** Optional depth-test configuration */
+  depth?: WGXDepthState
 
   /** Primitive assembly configuration */
   primitive?: {
@@ -588,6 +623,9 @@ export interface WGXBindGroup {
 export interface WGXRenderOptions {
   /** Color used to clear the presentation target before drawing */
   clearColor?: readonly [number, number, number, number]
+
+  /** Optional depth value used to clear the presentation depth attachment */
+  clearDepth?: number
 
   /** Explicit viewport rectangle */
   viewport?: readonly [number, number, number, number]
