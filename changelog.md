@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.8.0 - 2026-09-19
+
+### Added
+
+- Bun-native coverage configuration with LCOV artifacts and executable source thresholds.
+- Reproducible WGX hot-path benchmarks for draw dispatch, attachment clearing, and viewport resolution with text and JSON workflow artifacts.
+- Dedicated GitHub Actions workflows for tests, coverage, benchmarks, and npm publishing following the CVX repository workflow structure.
+
+### Changed
+
+- Migrated package management and local development commands from pnpm to Bun 1.4.2.
+- Replaced Vitest with Bun's native `bun:test` runner while preserving the existing WGX behavior suites and backend mocks.
+- Replaced jsdom with `very-happy-dom` browser globals registered through Bun test preloads.
+- Replaced tsup with tsdown for ESM, CommonJS, declaration, and source-map builds while preserving every documented package subpath.
+- Updated the TypeScript project baseline for the Bun/tsdown toolchain and normalized type-only imports required by the stricter module configuration.
+
+### Removed
+
+- Removed the pnpm workspace and lock configuration, Vitest configuration and dependencies, jsdom, tsup, rimraf, and the legacy all-in-one `pipeline.yml` workflow.
+
+### Documentation
+
+- Updated installation, development, contribution, and release guidance for the Bun-first WGX toolchain.
+
 ## 0.7.0 - 2026-09-19
 
 ### Added
