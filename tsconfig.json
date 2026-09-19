@@ -13,8 +13,7 @@
     "isolatedDeclarations": false,
     "declaration": true,
     "noEmit": true,
-    "baseUrl": ".",
-    "paths": { "@obvia/wgx": ["src/index.ts"] }
+    "paths": { "@obvia/wgx": ["./src/index.ts"] }
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "tsdown.config.ts"]
 }

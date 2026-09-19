@@ -1,7 +1,7 @@
 [test]
-# Register browser globals once for the Bun test process. WGX tests exercise
-# canvas and context behavior but do not need a full browser runtime.
-preload = ["very-happy-dom/register", "./tests/setup.ts"]
+# Register browser globals and WGX test hooks from one local preload so Bun
+# resolves test dependencies through the normal package module graph.
+preload = ["./tests/setup.ts"]
 
 # Test files verify WGX behavior and are not part of the runtime surface whose
 # coverage we want to measure.
