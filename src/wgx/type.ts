@@ -64,6 +64,77 @@ export type WGXCompareFunction =
   | "always"
 
 /**
+ * Portable stencil operations supported by render pipelines
+ */
+export type WGXStencilOperation =
+  | "keep"
+  | "zero"
+  | "replace"
+  | "invert"
+  | "increment-clamp"
+  | "decrement-clamp"
+  | "increment-wrap"
+  | "decrement-wrap"
+
+/**
+ * Portable stencil behavior for one triangle face
+ */
+export interface WGXStencilFaceState {
+  /**
+   * Stencil comparison function
+   *
+   * @default always
+   */
+  compare?: WGXCompareFunction
+
+  /**
+   * Operation used when the stencil test fails
+   *
+   * @default keep
+   */
+  failOp?: WGXStencilOperation
+
+  /**
+   * Operation used when stencil passes and depth fails
+   *
+   * @default keep
+   */
+  depthFailOp?: WGXStencilOperation
+
+  /**
+   * Operation used when both stencil and depth pass
+   *
+   * @default keep
+   */
+  passOp?: WGXStencilOperation
+}
+
+/**
+ * Portable stencil state used by a render pipeline
+ */
+export interface WGXStencilState {
+  /** Front-facing triangle stencil behavior */
+  front?: WGXStencilFaceState
+
+  /** Back-facing triangle stencil behavior */
+  back?: WGXStencilFaceState
+
+  /**
+   * Bit mask applied while reading stencil values
+   *
+   * @default 0xffffffff
+   */
+  readMask?: number
+
+  /**
+   * Bit mask applied while writing stencil values
+   *
+   * @default 0xffffffff
+   */
+  writeMask?: number
+}
+
+/**
  * Portable blend factors supported by render pipelines
  */
 export type WGXBlendFactor =
@@ -156,6 +227,16 @@ export interface WGXDeviceLostInfo {
  * Normalized backend capabilities exposed by a WGX device
  */
 export interface WGXCapabilities {
+  /**
+   * Depth-buffer support for portable render pipelines
+   */
+  readonly depth: boolean
+
+  /**
+   * Stencil-buffer support for portable render pipelines
+   */
+  readonly stencil: boolean
+
   /**
    * Compute-pipeline support
    */
@@ -385,6 +466,9 @@ export interface WGXRenderPipelineOptions {
 
   /** Optional depth-test configuration */
   depth?: WGXDepthState
+
+  /** Optional stencil-test configuration */
+  stencil?: WGXStencilState
 
   /** Primitive assembly configuration */
   primitive?: {
@@ -693,6 +777,9 @@ export interface WGXRenderOptions {
   /** Optional depth value used to clear the presentation depth attachment */
   clearDepth?: number
 
+  /** Optional stencil value used to clear the presentation stencil attachment */
+  clearStencil?: number
+
   /** Explicit viewport rectangle */
   viewport?: readonly [number, number, number, number]
 
@@ -715,6 +802,9 @@ export interface WGXRenderPass {
 
   /** Bind shader resources for the active render pipeline */
   setBindGroup(index: number, bindGroup: WGXBindGroup): void
+
+  /** Set the dynamic stencil reference used by subsequent draws */
+  setStencilReference(reference: number): void
 
   /** Issue a non-indexed draw call */
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number): void

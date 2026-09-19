@@ -12,6 +12,8 @@ import type {
   WGXRenderOptions,
   WGXRenderPipelineOptions,
   WGXSamplerOptions,
+  WGXStencilOperation,
+  WGXStencilState,
   WGXTextureData,
   WGXTextureFormat,
   WGXTextureUsage,
@@ -349,6 +351,44 @@ export function validateDepthState(depth: WGXDepthState | undefined): void {
   }
 }
 
+const stencilOperations = new Set<WGXStencilOperation>([
+  "keep",
+  "zero",
+  "replace",
+  "invert",
+  "increment-clamp",
+  "decrement-clamp",
+  "increment-wrap",
+  "decrement-wrap"
+])
+
+/** Validate one unsigned 32-bit stencil value or mask. */
+export function validateStencilValue(value: number, label: string): void {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+    throw new Error(`WGX ${label} must be an unsigned 32-bit integer.`)
+  }
+}
+
+/** Validate optional stencil state before creating a backend pipeline. */
+export function validateStencilState(stencil: WGXStencilState | undefined): void {
+  if (!stencil) return
+
+  if (stencil.readMask !== undefined) validateStencilValue(stencil.readMask, "stencil read mask")
+  if (stencil.writeMask !== undefined) validateStencilValue(stencil.writeMask, "stencil write mask")
+
+  for (const face of [stencil.front, stencil.back]) {
+    if (!face) continue
+    if (face.compare !== undefined && !compareFunctions.has(face.compare)) {
+      throw new Error("WGX stencil comparison function is not supported.")
+    }
+    for (const operation of [face.failOp, face.depthFailOp, face.passOp]) {
+      if (operation !== undefined && !stencilOperations.has(operation)) {
+        throw new Error("WGX stencil operation is not supported.")
+      }
+    }
+  }
+}
+
 /** Validate draw counts shared by indexed and non-indexed render commands. */
 export function validateDrawCounts(count: number, instanceCount: number, first: number, indexed: boolean): void {
   const countLabel = indexed ? "index" : "vertex"
@@ -427,6 +467,7 @@ export function validateRenderOptions(width: number, height: number, options: WG
   if (options.clearDepth !== undefined && (!Number.isFinite(options.clearDepth) || options.clearDepth < 0 || options.clearDepth > 1)) {
     throw new Error("WGX clear depth must be a finite number between zero and one.")
   }
+  if (options.clearStencil !== undefined) validateStencilValue(options.clearStencil, "clear stencil")
 
   if (options.viewport) {
     const [x, y, viewportWidth, viewportHeight] = options.viewport

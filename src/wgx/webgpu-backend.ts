@@ -11,6 +11,8 @@ import {
   validatePrimitiveState,
   validateRenderOptions,
   validateSamplerOptions,
+  validateStencilState,
+  validateStencilValue,
   validateStripIndexFormat,
   validateTextureData,
   validateTextureDescriptor,
@@ -40,6 +42,7 @@ import type {
   WGXSamplerOptions,
   WGXShader,
   WGXShaderOptions,
+  WGXStencilFaceState,
   WGXTexture,
   WGXTextureOptions
 } from "./type"
@@ -68,6 +71,7 @@ interface WebGPURenderPassLike {
   setVertexBuffer(slot: number, buffer: WebGPUBufferLike, offset?: number): void
   setIndexBuffer(buffer: WebGPUBufferLike, format: WGXIndexFormat, offset?: number): void
   setBindGroup(index: number, bindGroup: WebGPUBindGroupLike): void
+  setStencilReference(reference: number): void
   setViewport(x: number, y: number, width: number, height: number, minDepth: number, maxDepth: number): void
   setScissorRect(x: number, y: number, width: number, height: number): void
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number): void
@@ -197,6 +201,16 @@ function resolveColorWriteMask(writeMask: readonly WGXColorWrite[] | undefined):
   return flags
 }
 
+/** Normalize one portable stencil face to WebGPU defaults. */
+function resolveStencilFace(face: WGXStencilFaceState | undefined) {
+  return {
+    compare     : face?.compare ?? "always",
+    failOp      : face?.failOp ?? "keep",
+    depthFailOp : face?.depthFailOp ?? "keep",
+    passOp      : face?.passOp ?? "keep"
+  }
+}
+
 /** Resolve portable texture usages to WebGPU texture usage flags. */
 function resolveTextureUsage(usage: WGXTextureOptions["usage"]): number {
   let flags = textureUsageFlags.copyDst
@@ -275,7 +289,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       depthTexture?.destroy()
       depthTexture = nativeDevice.createTexture({
         size: { width, height, depthOrArrayLayers: 1 },
-        format: "depth24plus",
+        format: "depth24plus-stencil8",
         usage: textureUsageFlags.renderAttachment
       })
       depthTextureWidth = width
@@ -285,6 +299,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   }
 
   const capabilities: WGXCapabilities = {
+    depth                        : true,
+    stencil                      : true,
     compute                      : true,
     timestampQuery               : nativeDevice.features.has("timestamp-query"),
     maxTextureSize               : Number(nativeDevice.limits.maxTextureDimension2D) || 0,
@@ -434,9 +450,11 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       validateColorTargetState(pipelineOptions.fragment)
       validateDepthState(pipelineOptions.depth)
+      validateStencilState(pipelineOptions.stencil)
       validatePrimitiveState(pipelineOptions.primitive)
       const primitive = pipelineOptions.primitive ?? {}
       const depth = pipelineOptions.depth
+      const stencil = pipelineOptions.stencil
       const native = nativeDevice.createRenderPipeline({
         layout: "auto",
         vertex: {
@@ -459,11 +477,15 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           frontFace        : primitive.frontFace ?? "ccw",
           cullMode         : primitive.cullMode ?? "none"
         },
-        depthStencil: depth
+        depthStencil: depth || stencil
           ? {
-              format            : "depth24plus",
-              depthWriteEnabled : depth.depthWriteEnabled ?? true,
-              depthCompare      : depth.depthCompare ?? "less"
+              format            : "depth24plus-stencil8",
+              depthWriteEnabled : depth ? depth.depthWriteEnabled ?? true : false,
+              depthCompare      : depth ? depth.depthCompare ?? "less" : "always",
+              stencilFront      : stencil ? resolveStencilFace(stencil.front) : undefined,
+              stencilBack       : stencil ? resolveStencilFace(stencil.back) : undefined,
+              stencilReadMask   : stencil?.readMask ?? 0xffffffff,
+              stencilWriteMask  : stencil?.writeMask ?? 0xffffffff
             }
           : undefined
       })
@@ -698,7 +720,10 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           view            : ensureDepthAttachment(),
           depthLoadOp     : renderOptions.clearDepth !== undefined ? "clear" : "load",
           depthClearValue : renderOptions.clearDepth,
-          depthStoreOp    : "store"
+          depthStoreOp    : "store",
+          stencilLoadOp     : renderOptions.clearStencil !== undefined ? "clear" : "load",
+          stencilClearValue : renderOptions.clearStencil,
+          stencilStoreOp    : "store"
         }
       })
 
@@ -776,6 +801,12 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             if (resource.destroyed) throw new Error("WGX bind group references a destroyed resource.")
           }
           nativePass.setBindGroup(index, bindGroup.native)
+        },
+
+        setStencilReference(reference) {
+          assertPassActive()
+          validateStencilValue(reference, "stencil reference")
+          nativePass.setStencilReference(reference)
         },
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {

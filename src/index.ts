@@ -163,6 +163,9 @@ export type {
   WGXRenderPipelineOptions,
   WGXShader,
   WGXShaderOptions,
+  WGXStencilFaceState,
+  WGXStencilOperation,
+  WGXStencilState,
   WGXVertexAttribute,
   WGXVertexBufferLayout,
   WGXVertexFormat

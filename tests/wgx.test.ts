@@ -115,6 +115,18 @@ describe("WGX WebGL2 backend", () => {
       shader,
       primitive: { cullMode: "side" as never }
     })).toThrow("cull mode")
+    expect(() => wgx.createRenderPipeline({
+      shader,
+      primitive: { topology: "triangle-list", stripIndexFormat: "uint16" }
+    })).toThrow("can only be used with line-strip or triangle-strip")
+    expect(() => wgx.createRenderPipeline({
+      shader,
+      stencil: { readMask: -1 }
+    })).toThrow("unsigned 32-bit integer")
+    expect(() => wgx.createRenderPipeline({
+      shader,
+      stencil: { front: { passOp: "discard" as never } }
+    })).toThrow("stencil operation")
   })
 
   it("binds uniform buffers, textures, and samplers through one portable bind group", async () => {
@@ -224,6 +236,62 @@ describe("WGX WebGL2 backend", () => {
     expect(context.depthMask).toHaveBeenNthCalledWith(1, true)
     expect(context.depthMask).toHaveBeenNthCalledWith(2, false)
     expect(() => wgx.render({ clearDepth: 2 }, () => {})).toThrow("between zero and one")
+  })
+
+  it("applies portable stencil state, references, and clears", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2", webgl2: { stencil: true } })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      stencil: {
+        front: { compare: "equal", depthFailOp: "decrement-clamp", passOp: "replace" },
+        back: { passOp: "invert" },
+        readMask: 0xff,
+        writeMask: 0x0f
+      }
+    })
+
+    wgx.render({ clearStencil: 0 }, pass => {
+      pass.setPipeline(pipeline)
+      pass.setStencilReference(3)
+      pass.draw(3)
+    })
+
+    expect(wgx.capabilities.stencil).toBe(true)
+    expect(context.clearStencil).toHaveBeenCalledWith(0)
+    expect(context.clear).toHaveBeenCalledWith(context.STENCIL_BUFFER_BIT)
+    expect(context.enable).toHaveBeenCalledWith(context.STENCIL_TEST)
+    expect(context.stencilMask).toHaveBeenNthCalledWith(1, 0xffffffff)
+    expect(context.stencilMask).toHaveBeenNthCalledWith(2, 0x0f)
+    expect(context.stencilFuncSeparate).toHaveBeenCalledWith(context.FRONT, context.EQUAL, 3, 0xff)
+    expect(context.stencilFuncSeparate).toHaveBeenCalledWith(context.BACK, context.ALWAYS, 3, 0xff)
+    expect(context.stencilOpSeparate).toHaveBeenCalledWith(
+      context.FRONT,
+      context.KEEP,
+      context.DECR,
+      context.REPLACE
+    )
+    expect(() => wgx.render(pass => pass.setStencilReference(-1))).toThrow("unsigned 32-bit integer")
+  })
+
+  it("reports and enforces WebGL2 stencil-buffer availability", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    vi.mocked(context.getContextAttributes).mockReturnValue({ depth: true, stencil: false } as WebGLContextAttributes)
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+
+    expect(wgx.capabilities.stencil).toBe(false)
+    expect(() => wgx.createRenderPipeline({ shader, stencil: {} })).toThrow("with a stencil buffer")
+    expect(() => wgx.render({ clearStencil: 0 }, () => {})).toThrow("with a stencil buffer")
   })
 
   it("applies portable blend, color-write, and scissor state", async () => {
@@ -396,6 +464,7 @@ describe("WGX WebGPU backend", () => {
       setVertexBuffer: vi.fn(),
       setIndexBuffer : vi.fn(),
       setBindGroup   : vi.fn(),
+      setStencilReference: vi.fn(),
       setViewport    : vi.fn(),
       setScissorRect : vi.fn(),
       draw           : vi.fn(),
@@ -424,7 +493,7 @@ describe("WGX WebGPU backend", () => {
       createShaderModule  : vi.fn(() => ({ kind: "shader-module" })),
       createRenderPipeline: vi.fn(() => nativePipeline),
       createTexture       : vi.fn((descriptor: unknown) =>
-        (descriptor as { format?: string }).format === "depth24plus" ? nativeDepthTexture : nativeTexture
+        (descriptor as { format?: string }).format === "depth24plus-stencil8" ? nativeDepthTexture : nativeTexture
       ),
       createSampler       : vi.fn(() => ({ kind: "sampler" })),
       createBindGroup     : vi.fn(() => ({ kind: "bind-group" })),
@@ -470,7 +539,12 @@ describe("WGX WebGPU backend", () => {
         },
         writeMask: ["red", "green", "blue"]
       },
-      depth: { depthWriteEnabled: false, depthCompare: "less-equal" }
+      depth: { depthWriteEnabled: false, depthCompare: "less-equal" },
+      stencil: {
+        front: { compare: "equal", passOp: "replace" },
+        readMask: 0xff,
+        writeMask: 0x0f
+      }
     })
     const uniforms = wgx.createBuffer({ size: 256, usage: ["uniform"] })
     const texture = wgx.createTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) })
@@ -485,16 +559,18 @@ describe("WGX WebGPU backend", () => {
       ]
     })
 
-    wgx.render({ clearColor: [0, 0, 0, 1], clearDepth: 1, scissor: [4, 6, 320, 240] }, pass => {
+    wgx.render({ clearColor: [0, 0, 0, 1], clearDepth: 1, clearStencil: 0, scissor: [4, 6, 320, 240] }, pass => {
       pass.setPipeline(pipeline)
       pass.setBindGroup(0, bindGroup)
       pass.setVertexBuffer(0, buffer)
+      pass.setStencilReference(7)
       pass.draw(3)
     })
 
     expect(wgx.backend).toBe("webgpu")
     expect(wgx.state).toBe("ready")
     expect(wgx.capabilities.compute).toBe(true)
+    expect(wgx.capabilities.stencil).toBe(true)
     expect(canvasContext.configure).toHaveBeenCalled()
     expect(nativePass.draw).toHaveBeenCalledWith(3, 1, 0)
     expect(nativePass.setBindGroup).toHaveBeenCalledWith(0, bindGroup.native)
@@ -508,11 +584,23 @@ describe("WGX WebGPU backend", () => {
           writeMask: 0x7
         })]
       }),
-      depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less-equal" }
+      depthStencil: expect.objectContaining({
+        format            : "depth24plus-stencil8",
+        depthWriteEnabled : false,
+        depthCompare      : "less-equal",
+        stencilReadMask   : 0xff,
+        stencilWriteMask  : 0x0f
+      })
     }))
+    expect(nativePass.setStencilReference).toHaveBeenCalledWith(7)
     expect(nativePass.setScissorRect).toHaveBeenCalledWith(4, 6, 320, 240)
     expect(commandEncoder.beginRenderPass).toHaveBeenCalledWith(expect.objectContaining({
-      depthStencilAttachment: expect.objectContaining({ depthLoadOp: "clear", depthClearValue: 1 })
+      depthStencilAttachment: expect.objectContaining({
+        depthLoadOp: "clear",
+        depthClearValue: 1,
+        stencilLoadOp: "clear",
+        stencilClearValue: 0
+      })
     }))
     expect(queue.writeTexture).toHaveBeenCalledOnce()
     expect(nativeDevice.createBindGroup).toHaveBeenCalledOnce()

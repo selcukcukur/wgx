@@ -14,6 +14,8 @@ import {
   validatePrimitiveState,
   validateRenderOptions,
   validateSamplerOptions,
+  validateStencilState,
+  validateStencilValue,
   validateStripIndexFormat,
   validateTextureData,
   validateTextureDescriptor,
@@ -48,6 +50,8 @@ import type {
   WGXSamplerOptions,
   WGXShader,
   WGXShaderOptions,
+  WGXStencilFaceState,
+  WGXStencilOperation,
   WGXTexture,
   WGXTextureOptions,
   WGXVertexAttribute,
@@ -131,6 +135,10 @@ interface WebGL2State {
   depthTest: boolean | undefined
   depthWrite: boolean | undefined
   depthCompare: WGXCompareFunction | undefined
+  stencilTest: boolean | undefined
+  stencilFront: string | undefined
+  stencilBack: string | undefined
+  stencilWriteMask: number | undefined
   activeTextureUnit: number | null | undefined
   textures: Map<number, WebGLTexture | null>
   samplers: Map<number, WebGLSampler | null>
@@ -190,6 +198,28 @@ function resolveDepthCompare(context: WebGL2RenderingContext, compare: WGXCompar
   if (compare === "greater-equal") return context.GEQUAL
   if (compare === "always") return context.ALWAYS
   return context.LESS
+}
+
+/** Map a portable stencil operation to the matching WebGL2 constant. */
+function resolveStencilOperation(context: WebGL2RenderingContext, operation: WGXStencilOperation): number {
+  if (operation === "zero") return context.ZERO
+  if (operation === "replace") return context.REPLACE
+  if (operation === "invert") return context.INVERT
+  if (operation === "increment-clamp") return context.INCR
+  if (operation === "decrement-clamp") return context.DECR
+  if (operation === "increment-wrap") return context.INCR_WRAP
+  if (operation === "decrement-wrap") return context.DECR_WRAP
+  return context.KEEP
+}
+
+/** Normalize one portable stencil face to shared defaults. */
+function resolveStencilFace(face: WGXStencilFaceState | undefined) {
+  return {
+    compare     : face?.compare ?? "always",
+    failOp      : face?.failOp ?? "keep",
+    depthFailOp : face?.depthFailOp ?? "keep",
+    passOp      : face?.passOp ?? "keep"
+  }
 }
 
 /** Map a portable blend factor to the matching WebGL2 constant. */
@@ -314,6 +344,10 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     depthTest         : undefined,
     depthWrite        : undefined,
     depthCompare      : undefined,
+    stencilTest       : undefined,
+    stencilFront      : undefined,
+    stencilBack       : undefined,
+    stencilWriteMask  : undefined,
     activeTextureUnit : null,
     textures          : new Map(),
     samplers          : new Map(),
@@ -330,12 +364,15 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
   const contextAttributes = context.getContextAttributes?.()
   const depthAvailable = contextAttributes?.depth !== false
+  const stencilAvailable = contextAttributes?.stencil === true
   const maxTextureSize = context.getParameter(context.MAX_TEXTURE_SIZE) as number
   const maxColorAttachments = context.getParameter(context.MAX_COLOR_ATTACHMENTS) as number
   const uniformBufferOffsetAlignment = context.getParameter(context.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number
   const maxTextureUnits = context.getParameter(context.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number
   const maxUniformBufferBindings = context.getParameter(context.MAX_UNIFORM_BUFFER_BINDINGS) as number
   const capabilities: WGXCapabilities = {
+    depth                        : depthAvailable,
+    stencil                      : stencilAvailable,
     compute                      : false,
     timestampQuery               : typeof context.getExtension === "function" && Boolean(context.getExtension("EXT_disjoint_timer_query_webgl2")),
     maxTextureSize               : Number(maxTextureSize) || 0,
@@ -438,7 +475,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     state.uniformBuffers.set(bindingPoint, key)
   }
 
-  const applyPrimitiveState = (pipeline: WebGL2PipelineResource) => {
+  const applyPrimitiveState = (pipeline: WebGL2PipelineResource, stencilReference: number) => {
     const cullMode = pipeline.options.primitive?.cullMode ?? "none"
     if (state.cullMode !== cullMode) {
       if (cullMode === "none") {
@@ -478,6 +515,51 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (state.depthCompare !== depthCompare) {
         context.depthFunc(resolveDepthCompare(context, depthCompare))
         state.depthCompare = depthCompare
+      }
+    }
+
+    const stencil = pipeline.options.stencil
+    const stencilTest = Boolean(stencil)
+    if (state.stencilTest !== stencilTest) {
+      if (stencilTest) {
+        context.enable(context.STENCIL_TEST)
+      } else {
+        context.disable(context.STENCIL_TEST)
+      }
+      state.stencilTest = stencilTest
+    }
+
+    if (stencil) {
+      const readMask = stencil.readMask ?? 0xffffffff
+      const writeMask = stencil.writeMask ?? 0xffffffff
+      const front = resolveStencilFace(stencil.front)
+      const back = resolveStencilFace(stencil.back)
+      const frontKey = `${front.compare}:${front.failOp}:${front.depthFailOp}:${front.passOp}:${readMask}:${stencilReference}`
+      const backKey = `${back.compare}:${back.failOp}:${back.depthFailOp}:${back.passOp}:${readMask}:${stencilReference}`
+
+      if (state.stencilFront !== frontKey) {
+        context.stencilFuncSeparate(context.FRONT, resolveDepthCompare(context, front.compare), stencilReference, readMask)
+        context.stencilOpSeparate(
+          context.FRONT,
+          resolveStencilOperation(context, front.failOp),
+          resolveStencilOperation(context, front.depthFailOp),
+          resolveStencilOperation(context, front.passOp)
+        )
+        state.stencilFront = frontKey
+      }
+      if (state.stencilBack !== backKey) {
+        context.stencilFuncSeparate(context.BACK, resolveDepthCompare(context, back.compare), stencilReference, readMask)
+        context.stencilOpSeparate(
+          context.BACK,
+          resolveStencilOperation(context, back.failOp),
+          resolveStencilOperation(context, back.depthFailOp),
+          resolveStencilOperation(context, back.passOp)
+        )
+        state.stencilBack = backKey
+      }
+      if (state.stencilWriteMask !== writeMask) {
+        context.stencilMask(writeMask)
+        state.stencilWriteMask = writeMask
       }
     }
   }
@@ -714,9 +796,13 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       validateColorTargetState(pipelineOptions.fragment)
       validateDepthState(pipelineOptions.depth)
+      validateStencilState(pipelineOptions.stencil)
       validatePrimitiveState(pipelineOptions.primitive)
       if (pipelineOptions.depth && !depthAvailable) {
         throw new Error("WGX depth pipelines require a WebGL2 context with a depth buffer.")
+      }
+      if (pipelineOptions.stencil && !stencilAvailable) {
+        throw new Error("WGX stencil pipelines require a WebGL2 context with a stencil buffer.")
       }
       const native = createProgram(context, { strict: true })
       if (!native) throw new Error("Failed to create WebGL2 render pipeline program.")
@@ -1020,15 +1106,21 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (renderOptions.clearDepth !== undefined && !depthAvailable) {
         throw new Error("WGX depth clearing requires a WebGL2 context with a depth buffer.")
       }
+      if (renderOptions.clearStencil !== undefined && !stencilAvailable) {
+        throw new Error("WGX stencil clearing requires a WebGL2 context with a stencil buffer.")
+      }
       const viewport = renderOptions.viewport ?? [0, 0, context.drawingBufferWidth, context.drawingBufferHeight] as const
       setViewport(viewport)
 
-      // Attachment clears must not inherit color masks or scissor state from the previous draw.
+      // Attachment clears must not inherit write masks or scissor state from the previous draw.
       if (renderOptions.clearColor && state.colorWriteMask !== "1111") {
         context.colorMask(true, true, true, true)
         state.colorWriteMask = "1111"
       }
-      if ((renderOptions.clearColor || renderOptions.clearDepth !== undefined) && state.scissorTest !== false) {
+      if (
+        (renderOptions.clearColor || renderOptions.clearDepth !== undefined || renderOptions.clearStencil !== undefined) &&
+        state.scissorTest !== false
+      ) {
         context.disable(context.SCISSOR_TEST)
         state.scissorTest = false
         state.scissor = null
@@ -1048,6 +1140,14 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         context.clearDepth(renderOptions.clearDepth)
         clearMask |= context.DEPTH_BUFFER_BIT
       }
+      if (renderOptions.clearStencil !== undefined) {
+        if (state.stencilWriteMask !== 0xffffffff) {
+          context.stencilMask(0xffffffff)
+          state.stencilWriteMask = 0xffffffff
+        }
+        context.clearStencil(renderOptions.clearStencil)
+        clearMask |= context.STENCIL_BUFFER_BIT
+      }
       if (clearMask !== 0) context.clear(clearMask)
       setScissor(renderOptions.scissor ?? null)
 
@@ -1056,6 +1156,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       const vertexBindings = new Map<number, VertexBinding>()
       const boundGroups = new Map<number, WebGL2BindGroupResource>()
       let indexBinding: IndexBinding | null = null
+      let stencilReference = 0
 
       const assertPassActive = () => {
         if (!passActive) throw new Error("WGX render pass is no longer active.")
@@ -1074,7 +1175,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         validateVertexBufferBindings(layouts, vertexBindings, vertexCount, instanceCount, firstVertex, indexed)
 
         bindProgram(pipeline.native)
-        applyPrimitiveState(pipeline)
+        applyPrimitiveState(pipeline, stencilReference)
         applyFragmentState(pipeline)
         for (const bindGroup of boundGroups.values()) applyBindGroup(bindGroup)
 
@@ -1158,6 +1259,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           boundGroups.set(index, bindGroup)
         },
 
+        setStencilReference(reference) {
+          assertPassActive()
+          validateStencilValue(reference, "stencil reference")
+          stencilReference = reference
+        },
+
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
           assertPassActive()
           validateDrawCounts(vertexCount, instanceCount, firstVertex, false)
@@ -1218,6 +1325,10 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       state.depthTest = undefined
       state.depthWrite = undefined
       state.depthCompare = undefined
+      state.stencilTest = undefined
+      state.stencilFront = undefined
+      state.stencilBack = undefined
+      state.stencilWriteMask = undefined
       state.activeTextureUnit = undefined
       state.textures.clear()
       state.samplers.clear()
