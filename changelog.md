@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.6.0 - 2026-09-19
+
+### Added
+
+- Portable stencil pipeline state with front/back compare functions, fail/depth-fail/pass operations, and shared read/write masks.
+- Dynamic `setStencilReference()` render-pass command and `clearStencil` attachment clearing across WebGPU and WebGL2.
+- Normalized `depth` and `stencil` capability reporting so applications can inspect the selected presentation backend before creating dependent pipelines.
+- `primitive.stripIndexFormat` for indexed `line-strip` and `triangle-strip` pipelines.
+
+### Performance
+
+- Extended the WebGL2 state cache to stencil enablement, front/back function and operation state, write masks, and dynamic references.
+- Reused one managed WebGPU `depth24plus-stencil8` presentation attachment for portable depth and stencil work and recreated it only when canvas dimensions change.
+
+### Fixed
+
+- Aligned indexed strip drawing with WebGPU pipeline requirements by rejecting missing or mismatched strip index formats on both backends before submission.
+- Prevented WebGL2 stencil clears from inheriting a previous pipeline stencil write mask or scissor state.
+- Rejected portable stencil pipelines and clears when the selected WebGL2 context does not provide a stencil buffer.
+- Validated stencil masks, clear values, references, comparison functions, and operations before native backend calls.
+
+### Documentation
+
+- Documented stencil context requirements, capabilities, pipeline state, clears, dynamic references, and indexed strip format rules.
+- Updated the portable API overview, backend support matrix, and release checklist for the 0.6.0 surface.
+
 ## 0.5.0 - 2026-09-19
 
 ### Added

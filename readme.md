@@ -1620,7 +1620,7 @@ pnpm pack --dry-run
 
 1. Run `pnpm check` and `pnpm pack --dry-run`.
 2. Confirm `package.json` and `changelog.md` contain the target version.
-3. Commit, tag the release as `v0.5.0`, and push the tag.
+3. Commit, tag the release as `v0.6.0`, and push the tag.
 4. GitHub Actions validates and publishes the public package with npm provenance.
 
 ## License
