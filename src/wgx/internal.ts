@@ -175,6 +175,76 @@ export function validateUniformBufferRange(
   }
 }
 
+/** Validate draw counts shared by indexed and non-indexed render commands. */
+export function validateDrawCounts(count: number, instanceCount: number, first: number, indexed: boolean): void {
+  const countLabel = indexed ? "index" : "vertex"
+  const firstLabel = indexed ? "first index" : "first vertex"
+
+  if (!Number.isInteger(count) || count < 0) {
+    throw new Error(`WGX ${countLabel} count must be a non-negative integer.`)
+  }
+  if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
+    throw new Error("WGX instance count must be a positive integer.")
+  }
+  if (!Number.isInteger(first) || first < 0) {
+    throw new Error(`WGX ${firstLabel} must be a non-negative integer.`)
+  }
+}
+
+/** Validate required vertex bindings and ranges before backend submission. */
+export function validateVertexBufferBindings(
+  layouts: readonly WGXVertexBufferLayout[],
+  bindings: ReadonlyMap<number, { buffer: { readonly size: number }; offset: number }>,
+  drawCount: number,
+  instanceCount: number,
+  firstVertex: number,
+  indexed: boolean
+): void {
+  layouts.forEach((layout, slot) => {
+    const binding = bindings.get(slot)
+    if (!binding) {
+      throw new Error(`WGX vertex buffer slot ${slot} is required by the active pipeline.`)
+    }
+
+    if (drawCount > 0 && layout.stepMode === "instance") {
+      const attributeEnd = layout.attributes.reduce(
+        (maximum, attribute) => Math.max(maximum, attribute.offset + getVertexFormatByteSize(attribute.format)),
+        0
+      )
+      const required = binding.offset + (instanceCount - 1) * layout.arrayStride + attributeEnd
+      if (required > binding.buffer.size) {
+        throw new Error(`WGX vertex buffer slot ${slot} is too small for the requested instance range.`)
+      }
+      return
+    }
+
+    if (indexed || drawCount === 0) return
+
+    const attributeEnd = layout.attributes.reduce(
+      (maximum, attribute) => Math.max(maximum, attribute.offset + getVertexFormatByteSize(attribute.format)),
+      0
+    )
+    const required = binding.offset + (firstVertex + drawCount - 1) * layout.arrayStride + attributeEnd
+    if (required > binding.buffer.size) {
+      throw new Error(`WGX vertex buffer slot ${slot} is too small for the requested vertex range.`)
+    }
+  })
+}
+
+/** Validate an indexed draw range against the bound index buffer. */
+export function validateIndexedDrawRange(
+  bufferSize: number,
+  offset: number,
+  format: WGXIndexFormat,
+  firstIndex: number,
+  indexCount: number
+): void {
+  const byteSize = format === "uint32" ? 4 : 2
+  if (offset + (firstIndex + indexCount) * byteSize > bufferSize) {
+    throw new Error("WGX indexed draw exceeds the bound index buffer.")
+  }
+}
+
 /** Validate render-pass options against the active presentation surface. */
 export function validateRenderOptions(width: number, height: number, options: WGXRenderOptions): void {
   if (options.clearColor && !options.clearColor.every(Number.isFinite)) {

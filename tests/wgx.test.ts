@@ -187,6 +187,47 @@ describe("WGX WebGL2 backend", () => {
     expect(wgx.state).toBe("disposed")
   })
 
+  it("validates portable vertex draw ranges before backend submission", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+    const vertices = wgx.createBuffer({ size: 24, usage: ["vertex"] })
+    const instances = wgx.createBuffer({ size: 16, usage: ["vertex"] })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      vertex: {
+        buffers: [
+          { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: "float32x2" }] },
+          {
+            arrayStride: 8,
+            stepMode: "instance",
+            attributes: [{ shaderLocation: 1, offset: 0, format: "float32x2" }]
+          }
+        ]
+      }
+    })
+
+    expect(() => wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.setVertexBuffer(0, vertices)
+      pass.setVertexBuffer(1, instances)
+      pass.draw(4)
+    })).toThrow("too small for the requested vertex range")
+
+    expect(() => wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.setVertexBuffer(0, vertices)
+      pass.setVertexBuffer(1, instances)
+      pass.draw(3, 3)
+    })).toThrow("too small for the requested instance range")
+
+    expect(context.drawArrays).not.toHaveBeenCalled()
+  })
+
   it("keeps render passes synchronous, scoped, and non-reentrant", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
@@ -334,6 +375,12 @@ describe("WGX WebGPU backend", () => {
     expect(queue.writeTexture).toHaveBeenCalledOnce()
     expect(nativeDevice.createBindGroup).toHaveBeenCalledOnce()
     expect(queue.submit).toHaveBeenCalledOnce()
+
+    expect(() => wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.setVertexBuffer(0, buffer)
+      pass.draw(4)
+    })).toThrow("too small for the requested vertex range")
 
     resolveNativeLost({ reason: "unknown", message: "GPU device reset" })
     await expect(wgx.lost).resolves.toMatchObject({

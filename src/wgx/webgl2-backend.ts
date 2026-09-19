@@ -6,6 +6,8 @@ import {
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
+  validateDrawCounts,
+  validateIndexedDrawRange,
   validateIndexBufferOffset,
   validateRenderOptions,
   validateTextureData,
@@ -13,6 +15,7 @@ import {
   validateTextureUnit,
   validateTextureWrite,
   validateUniformBufferRange,
+  validateVertexBufferBindings,
   validateVertexBufferLayouts,
   validateVertexBufferOffset
 } from "./internal"
@@ -870,14 +873,21 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         assertDeviceReady()
       }
 
-      const prepareDraw = () => {
+      const prepareDraw = (
+        vertexCount: number,
+        instanceCount: number,
+        firstVertex: number,
+        indexed: boolean
+      ) => {
         assertPassActive()
         if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
+        const layouts = pipeline.options.vertex?.buffers ?? []
+        validateVertexBufferBindings(layouts, vertexBindings, vertexCount, instanceCount, firstVertex, indexed)
+
         bindProgram(pipeline.native)
         applyPrimitiveState(pipeline)
         for (const bindGroup of boundGroups.values()) applyBindGroup(bindGroup)
 
-        const layouts = pipeline.options.vertex?.buffers ?? []
         const keyParts = layouts.map((_layout, slot) => {
           const binding = vertexBindings.get(slot)
           return binding ? `${slot}:${binding.buffer.id}:${binding.offset}` : `${slot}:none`
@@ -960,16 +970,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
           assertPassActive()
-          if (!Number.isInteger(vertexCount) || vertexCount < 0) {
-            throw new Error("WGX vertex count must be a non-negative integer.")
-          }
-          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
-            throw new Error("WGX instance count must be a positive integer.")
-          }
-          if (!Number.isInteger(firstVertex) || firstVertex < 0) {
-            throw new Error("WGX first vertex must be a non-negative integer.")
-          }
-          prepareDraw()
+          validateDrawCounts(vertexCount, instanceCount, firstVertex, false)
+          prepareDraw(vertexCount, instanceCount, firstVertex, false)
           const topology = pipeline!.options.primitive?.topology ?? "triangle-list"
           const mode = resolveTopology(context, topology)
           if (instanceCount > 1) {
@@ -982,24 +984,13 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) {
           assertPassActive()
           if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
-          if (!Number.isInteger(indexCount) || indexCount < 0) {
-            throw new Error("WGX index count must be a non-negative integer.")
-          }
-          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
-            throw new Error("WGX instance count must be a positive integer.")
-          }
-          if (!Number.isInteger(firstIndex) || firstIndex < 0) {
-            throw new Error("WGX first index must be a non-negative integer.")
-          }
-
-          prepareDraw()
+          validateDrawCounts(indexCount, instanceCount, firstIndex, true)
+          prepareDraw(indexCount, instanceCount, 0, true)
           const topology = pipeline!.options.primitive?.topology ?? "triangle-list"
           const mode = resolveTopology(context, topology)
           const format = resolveIndexFormat(context, indexBinding.format)
+          validateIndexedDrawRange(indexBinding.buffer.size, indexBinding.offset, indexBinding.format, firstIndex, indexCount)
           const offset = indexBinding.offset + firstIndex * format.byteSize
-          if (offset + indexCount * format.byteSize > indexBinding.buffer.size) {
-            throw new Error("WGX indexed draw exceeds the bound index buffer.")
-          }
           if (instanceCount > 1) {
             context.drawElementsInstanced(mode, indexCount, format.type, offset, instanceCount)
           } else {

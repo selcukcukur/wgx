@@ -3,12 +3,15 @@ import {
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
+  validateDrawCounts,
+  validateIndexedDrawRange,
   validateIndexBufferOffset,
   validateRenderOptions,
   validateTextureData,
   validateTextureSize,
   validateTextureWrite,
   validateUniformBufferRange,
+  validateVertexBufferBindings,
   validateVertexBufferLayouts,
   validateVertexBufferOffset
 } from "./internal"
@@ -121,6 +124,7 @@ interface WebGPUShaderResource extends WGXShader {
 interface WebGPUPipelineResource extends WGXRenderPipeline {
   readonly owner: symbol
   readonly native: WebGPURenderPipelineLike
+  readonly options: WGXRenderPipelineOptions
 }
 
 interface WebGPUTextureResource extends WGXTexture {
@@ -408,6 +412,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         owner,
         backend: "webgpu",
         native,
+        options: pipelineOptions,
 
         get destroyed() {
           return destroyed
@@ -642,6 +647,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
 
       let pipeline: WebGPUPipelineResource | null = null
       let passActive = true
+      const vertexBindings = new Map<number, { buffer: WebGPUBufferResource; offset: number }>()
       let indexBinding: { buffer: WebGPUBufferResource; format: WGXIndexFormat; offset: number } | null = null
 
       const assertPassActive = () => {
@@ -664,6 +670,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             throw new Error("WGX buffer was not created with `vertex` usage.")
           }
           validateVertexBufferOffset(resource.size, offset)
+          vertexBindings.set(slot, { buffer: resource, offset })
           nativePass.setVertexBuffer(slot, resource.native, offset)
         },
 
@@ -698,15 +705,15 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
           assertPassActive()
           if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
-          if (!Number.isInteger(vertexCount) || vertexCount < 0) {
-            throw new Error("WGX vertex count must be a non-negative integer.")
-          }
-          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
-            throw new Error("WGX instance count must be a positive integer.")
-          }
-          if (!Number.isInteger(firstVertex) || firstVertex < 0) {
-            throw new Error("WGX first vertex must be a non-negative integer.")
-          }
+          validateDrawCounts(vertexCount, instanceCount, firstVertex, false)
+          validateVertexBufferBindings(
+            pipeline.options.vertex?.buffers ?? [],
+            vertexBindings,
+            vertexCount,
+            instanceCount,
+            firstVertex,
+            false
+          )
           nativePass.draw(vertexCount, instanceCount, firstVertex)
         },
 
@@ -714,20 +721,16 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           assertPassActive()
           if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
           if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
-          if (!Number.isInteger(indexCount) || indexCount < 0) {
-            throw new Error("WGX index count must be a non-negative integer.")
-          }
-          if (!Number.isInteger(instanceCount) || instanceCount <= 0) {
-            throw new Error("WGX instance count must be a positive integer.")
-          }
-          if (!Number.isInteger(firstIndex) || firstIndex < 0) {
-            throw new Error("WGX first index must be a non-negative integer.")
-          }
-
-          const byteSize = indexBinding.format === "uint32" ? 4 : 2
-          if (indexBinding.offset + (firstIndex + indexCount) * byteSize > indexBinding.buffer.size) {
-            throw new Error("WGX indexed draw exceeds the bound index buffer.")
-          }
+          validateDrawCounts(indexCount, instanceCount, firstIndex, true)
+          validateVertexBufferBindings(
+            pipeline.options.vertex?.buffers ?? [],
+            vertexBindings,
+            indexCount,
+            instanceCount,
+            0,
+            true
+          )
+          validateIndexedDrawRange(indexBinding.buffer.size, indexBinding.offset, indexBinding.format, firstIndex, indexCount)
           nativePass.drawIndexed(indexCount, instanceCount, firstIndex)
         }
       }
