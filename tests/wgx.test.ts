@@ -1,5 +1,4 @@
-/** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, mock } from "bun:test"
 
 import { createWGX, type WGXRenderPass } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
@@ -18,7 +17,7 @@ describe("WGX WebGL2 backend", () => {
   it("falls back to WebGL2 when WebGPU is unavailable", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn((type: string) => type === "webgl2" ? context : null) as typeof canvas.getContext
+    canvas.getContext = mock((type: string) => type === "webgl2" ? context : null) as typeof canvas.getContext
 
     const wgx = await createWGX({ canvas, backend: "auto" })
 
@@ -31,7 +30,7 @@ describe("WGX WebGL2 backend", () => {
   it("creates, updates, renders, and disposes portable resources", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     const vertices = wgx.createBuffer({
@@ -82,7 +81,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable alignment and vertex layout validation before backend work", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     expect(() => wgx.createBuffer({
@@ -132,7 +131,7 @@ describe("WGX WebGL2 backend", () => {
   it("binds uniform buffers, textures, and samplers through one portable bind group", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     const uniforms = wgx.createBuffer({ size: 256, usage: ["uniform"] })
@@ -163,7 +162,7 @@ describe("WGX WebGL2 backend", () => {
       pass.draw(3)
     })
 
-    expect(context.texSubImage2D).toHaveBeenCalledOnce()
+    expect(context.texSubImage2D).toHaveBeenCalledTimes(1)
     expect(context.uniformBlockBinding).toHaveBeenCalledWith(pipeline.native, 0, 0)
     expect(context.bindBufferRange).toHaveBeenCalledWith(context.UNIFORM_BUFFER, 0, uniforms.native, 0, 256)
     expect(context.uniform1i).toHaveBeenCalledWith(expect.any(Object), 0)
@@ -180,7 +179,7 @@ describe("WGX WebGL2 backend", () => {
   it("tracks context loss and lets native callers invalidate cached WebGL2 state", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -191,7 +190,7 @@ describe("WGX WebGL2 backend", () => {
       pass.setPipeline(pipeline)
       pass.draw(3)
     })
-    vi.mocked(context.useProgram).mockClear()
+    const useProgramCalls = (context.useProgram as unknown as ReturnType<typeof mock>).mock.calls.length
 
     context.useProgram({ kind: "external-program" } as unknown as WebGLProgram)
     wgx.invalidateState()
@@ -199,7 +198,7 @@ describe("WGX WebGL2 backend", () => {
       pass.setPipeline(pipeline)
       pass.draw(3)
     })
-    expect(context.useProgram).toHaveBeenCalledTimes(2)
+    expect(context.useProgram).toHaveBeenCalledTimes(useProgramCalls + 2)
 
     const lost = wgx.lost
     canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }))
@@ -214,7 +213,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable depth state and depth clears", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -241,7 +240,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable stencil state, references, and clears", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2", webgl2: { stencil: true } })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -282,8 +281,8 @@ describe("WGX WebGL2 backend", () => {
   it("reports and enforces WebGL2 stencil-buffer availability", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    vi.mocked(context.getContextAttributes).mockReturnValue({ depth: true, stencil: false } as WebGLContextAttributes)
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    context.getContextAttributes = () => ({ depth: true, stencil: false } as WebGLContextAttributes)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -297,7 +296,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable blend, color-write, and scissor state", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -339,7 +338,7 @@ describe("WGX WebGL2 backend", () => {
   it("validates portable vertex draw ranges before backend submission", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const vertices = wgx.createBuffer({ size: 24, usage: ["vertex"] })
     const instances = wgx.createBuffer({ size: 16, usage: ["vertex"] })
@@ -380,7 +379,7 @@ describe("WGX WebGL2 backend", () => {
   it("validates indexed strip formats before backend submission", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const indices = wgx.createBuffer({ size: 16, usage: ["index"] })
     const shader = wgx.createShader({
@@ -413,7 +412,7 @@ describe("WGX WebGL2 backend", () => {
   it("keeps render passes synchronous, scoped, and non-reentrant", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     let escapedPass!: WGXRenderPass
@@ -432,7 +431,7 @@ describe("WGX WebGL2 backend", () => {
   it("renders into portable texture targets and rejects render feedback loops", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const target = wgx.createTexture({
       width: 64,
@@ -487,15 +486,15 @@ describe("WGX WebGL2 backend", () => {
     })).toThrow("color target format does not match")
 
     target.destroy()
-    expect(context.deleteFramebuffer).toHaveBeenCalledOnce()
-    expect(context.deleteRenderbuffer).toHaveBeenCalledOnce()
+    expect(context.deleteFramebuffer).toHaveBeenCalledTimes(1)
+    expect(context.deleteRenderbuffer).toHaveBeenCalledTimes(1)
   })
 
   it("rejects invalid buffer usage and cross-device resources", async () => {
     const firstCanvas = document.createElement("canvas")
     const secondCanvas = document.createElement("canvas")
-    firstCanvas.getContext = vi.fn().mockReturnValue(createWebGL2Mock())
-    secondCanvas.getContext = vi.fn().mockReturnValue(createWebGL2Mock())
+    firstCanvas.getContext = mock(() => createWebGL2Mock())
+    secondCanvas.getContext = mock(() => createWebGL2Mock())
 
     const first = await createWGX({ canvas: firstCanvas, backend: "webgl2" })
     const second = await createWGX({ canvas: secondCanvas, backend: "webgl2" })
@@ -517,63 +516,63 @@ describe("WGX WebGL2 backend", () => {
 
 describe("WGX WebGPU backend", () => {
   it("selects WebGPU first and submits portable render commands", async () => {
-    const nativeBuffer = { destroy: vi.fn() }
-    const nativeTexture = { createView: vi.fn(() => ({ kind: "texture-view" })), destroy: vi.fn() }
-    const nativeDepthTexture = { createView: vi.fn(() => ({ kind: "depth-view" })), destroy: vi.fn() }
-    const nativePipeline = { getBindGroupLayout: vi.fn(() => ({ kind: "bind-group-layout" })) }
+    const nativeBuffer = { destroy: mock() }
+    const nativeTexture = { createView: mock(() => ({ kind: "texture-view" })), destroy: mock() }
+    const nativeDepthTexture = { createView: mock(() => ({ kind: "depth-view" })), destroy: mock() }
+    const nativePipeline = { getBindGroupLayout: mock(() => ({ kind: "bind-group-layout" })) }
     const nativePass = {
-      setPipeline    : vi.fn(),
-      setVertexBuffer: vi.fn(),
-      setIndexBuffer : vi.fn(),
-      setBindGroup   : vi.fn(),
-      setStencilReference: vi.fn(),
-      setViewport    : vi.fn(),
-      setScissorRect : vi.fn(),
-      draw           : vi.fn(),
-      drawIndexed    : vi.fn(),
-      end            : vi.fn()
+      setPipeline    : mock(),
+      setVertexBuffer: mock(),
+      setIndexBuffer : mock(),
+      setBindGroup   : mock(),
+      setStencilReference: mock(),
+      setViewport    : mock(),
+      setScissorRect : mock(),
+      draw           : mock(),
+      drawIndexed    : mock(),
+      end            : mock()
     }
     const commandEncoder = {
-      beginRenderPass: vi.fn(() => nativePass),
-      finish         : vi.fn(() => ({ kind: "command-buffer" }))
+      beginRenderPass: mock(() => nativePass),
+      finish         : mock(() => ({ kind: "command-buffer" }))
     }
     const queue = {
-      writeBuffer : vi.fn(),
-      writeTexture: vi.fn(),
-      submit      : vi.fn()
+      writeBuffer : mock(),
+      writeTexture: mock(),
+      submit      : mock()
     }
     let resolveNativeLost!: (info: { reason: string; message: string }) => void
     const nativeLost = new Promise<{ reason: string; message: string }>(resolve => {
       resolveNativeLost = resolve
     })
     const nativeDevice = {
-      features: { has: vi.fn((feature: string) => feature === "timestamp-query") },
+      features: { has: mock((feature: string) => feature === "timestamp-query") },
       lost    : nativeLost,
       limits: { maxTextureDimension2D: 8192, maxColorAttachments: 8, minUniformBufferOffsetAlignment: 256 },
       queue,
-      createBuffer        : vi.fn(() => nativeBuffer),
-      createShaderModule  : vi.fn(() => ({ kind: "shader-module" })),
-      createRenderPipeline: vi.fn(() => nativePipeline),
-      createTexture       : vi.fn((descriptor: unknown) =>
+      createBuffer        : mock(() => nativeBuffer),
+      createShaderModule  : mock(() => ({ kind: "shader-module" })),
+      createRenderPipeline: mock(() => nativePipeline),
+      createTexture       : mock((descriptor: unknown) =>
         (descriptor as { format?: string }).format === "depth24plus-stencil8" ? nativeDepthTexture : nativeTexture
       ),
-      createSampler       : vi.fn(() => ({ kind: "sampler" })),
-      createBindGroup     : vi.fn(() => ({ kind: "bind-group" })),
-      createCommandEncoder: vi.fn(() => commandEncoder)
+      createSampler       : mock(() => ({ kind: "sampler" })),
+      createBindGroup     : mock(() => ({ kind: "bind-group" })),
+      createCommandEncoder: mock(() => commandEncoder)
     }
     const gpu = {
-      requestAdapter: vi.fn(async () => ({ requestDevice: vi.fn(async () => nativeDevice) })),
-      getPreferredCanvasFormat: vi.fn(() => "bgra8unorm")
+      requestAdapter: mock(async () => ({ requestDevice: mock(async () => nativeDevice) })),
+      getPreferredCanvasFormat: mock(() => "bgra8unorm")
     }
     Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu })
 
     const canvasContext = {
-      configure       : vi.fn(),
-      unconfigure     : vi.fn(),
-      getCurrentTexture: vi.fn(() => ({ createView: vi.fn(() => ({ kind: "view" })) }))
+      configure       : mock(),
+      unconfigure     : mock(),
+      getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
     }
     const canvas = document.createElement("canvas")
-    canvas.getContext = vi.fn((type: string) => type === "webgpu" ? canvasContext : null) as typeof canvas.getContext
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as typeof canvas.getContext
 
     const wgx = await createWGX({ canvas, backend: "auto" })
     const buffer = wgx.createBuffer({
@@ -664,9 +663,9 @@ describe("WGX WebGPU backend", () => {
         stencilClearValue: 0
       })
     }))
-    expect(queue.writeTexture).toHaveBeenCalledOnce()
-    expect(nativeDevice.createBindGroup).toHaveBeenCalledOnce()
-    expect(queue.submit).toHaveBeenCalledOnce()
+    expect(queue.writeTexture).toHaveBeenCalledTimes(1)
+    expect(nativeDevice.createBindGroup).toHaveBeenCalledTimes(1)
+    expect(queue.submit).toHaveBeenCalledTimes(1)
 
     const renderTarget = wgx.createTexture({
       width: 64,
@@ -722,7 +721,7 @@ describe("WGX WebGPU backend", () => {
     expect(nativeBuffer.destroy).toHaveBeenCalledTimes(2)
     expect(nativeTexture.destroy).toHaveBeenCalledTimes(2)
     expect(nativeDepthTexture.destroy).toHaveBeenCalledTimes(3)
-    expect(canvasContext.unconfigure).toHaveBeenCalledOnce()
+    expect(canvasContext.unconfigure).toHaveBeenCalledTimes(1)
     expect(wgx.state).toBe("disposed")
   })
 
@@ -730,13 +729,13 @@ describe("WGX WebGPU backend", () => {
     Object.defineProperty(navigator, "gpu", {
       configurable: true,
       value: {
-        requestAdapter: vi.fn(async () => { throw new Error("adapter failure") }),
-        getPreferredCanvasFormat: vi.fn()
+        requestAdapter: mock(async () => { throw new Error("adapter failure") }),
+        getPreferredCanvasFormat: mock()
       }
     })
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn((type: string) => type === "webgl2" ? context : null) as typeof canvas.getContext
+    canvas.getContext = mock((type: string) => type === "webgl2" ? context : null) as typeof canvas.getContext
 
     const wgx = await createWGX({ canvas, backend: "auto" })
 
@@ -746,7 +745,7 @@ describe("WGX WebGPU backend", () => {
   it("does not silently fall back when WebGPU is explicitly required", async () => {
     Object.defineProperty(navigator, "gpu", {
       configurable: true,
-      value: { requestAdapter: vi.fn(async () => null), getPreferredCanvasFormat: vi.fn() }
+      value: { requestAdapter: mock(async () => null), getPreferredCanvasFormat: mock() }
     })
     const canvas = document.createElement("canvas")
 

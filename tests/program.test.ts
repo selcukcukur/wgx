@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 
 import {
   compileShader,
@@ -59,7 +59,7 @@ describe("shader and program", () => {
     const context = createWebGL2Mock()
     context.getProgramParameter = () => false
     expect(createProgramFromSources(context, { vertex: "v", fragment: "f" })).toBeNull()
-    expect(context.deleteProgram).toHaveBeenCalledOnce()
+    expect(context.deleteProgram).toHaveBeenCalledTimes(1)
   })
 
   it("validates, uses, and deletes a linked program", () => {
@@ -80,7 +80,7 @@ describe("shader and program", () => {
     expect(context.validateProgram).not.toHaveBeenCalled()
 
     useProgram(context, program, { validate: true })
-    expect(context.validateProgram).toHaveBeenCalledOnce()
+    expect(context.validateProgram).toHaveBeenCalledTimes(1)
   })
 
   it("rejects null link inputs", () => {

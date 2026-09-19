@@ -1,5 +1,4 @@
-/** @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, mock, spyOn } from "bun:test"
 
 import { canvasContext, observeContext, resizeCanvas } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
@@ -8,17 +7,17 @@ describe("context", () => {
   it("requests only a WebGL2 context", () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
 
     expect(canvasContext(canvas)).toBe(context)
-    expect(canvas.getContext).toHaveBeenCalledOnce()
+    expect(canvas.getContext).toHaveBeenCalledTimes(1)
     expect(canvas.getContext).toHaveBeenCalledWith("webgl2", {})
   })
 
   it("supports object-style context creation", () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
 
     expect(canvasContext({ canvas, options: { alpha: false } })).toBe(context)
     expect(canvas.getContext).toHaveBeenCalledWith("webgl2", { alpha: false })
@@ -26,40 +25,40 @@ describe("context", () => {
 
   it("returns null when WebGL2 is unavailable", () => {
     const canvas = document.createElement("canvas")
-    canvas.getContext = vi.fn().mockReturnValue(null)
+    canvas.getContext = mock(() => null)
 
     expect(canvasContext(canvas)).toBeNull()
   })
 
   it("throws when WebGL2 is unavailable in strict mode", () => {
     const canvas = document.createElement("canvas")
-    canvas.getContext = vi.fn().mockReturnValue(null)
+    canvas.getContext = mock(() => null)
 
     expect(() => canvasContext(canvas, { strict: true })).toThrow("Failed to initialize WebGL2 context")
   })
 
   it("observes loss, prevents default, restores, and unsubscribes", () => {
     const canvas = document.createElement("canvas")
-    const onLost = vi.fn()
-    const onRestored = vi.fn()
+    const onLost = mock()
+    const onRestored = mock()
     const unsubscribe = observeContext(canvas, { onLost, onRestored })
     const lost = new Event("webglcontextlost", { cancelable: true })
 
     canvas.dispatchEvent(lost)
     canvas.dispatchEvent(new Event("webglcontextrestored"))
     expect(lost.defaultPrevented).toBe(true)
-    expect(onLost).toHaveBeenCalledOnce()
-    expect(onRestored).toHaveBeenCalledOnce()
+    expect(onLost).toHaveBeenCalledTimes(1)
+    expect(onRestored).toHaveBeenCalledTimes(1)
 
     unsubscribe()
     canvas.dispatchEvent(new Event("webglcontextrestored"))
-    expect(onRestored).toHaveBeenCalledOnce()
+    expect(onRestored).toHaveBeenCalledTimes(1)
   })
 
   it("resizes with DPR limits and invokes the callback", () => {
     const canvas = document.createElement("canvas")
-    const onResize = vi.fn()
-    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ width: 100, height: 50 } as DOMRect)
+    const onResize = mock()
+    spyOn(canvas, "getBoundingClientRect").mockImplementation(() => ({ width: 100, height: 50 } as DOMRect))
 
     resizeCanvas(canvas, { source: 3, max: { dpr: 2 }, onResize })
     expect(canvas.width).toBe(200)

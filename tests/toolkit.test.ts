@@ -1,5 +1,4 @@
-/** @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, mock } from "bun:test"
 
 import { createToolkit, createToolkitFromCanvas } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
@@ -15,7 +14,7 @@ describe("toolkit", () => {
   it("creates a toolkit from a canvas", () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = vi.fn().mockReturnValue(context)
+    canvas.getContext = mock(() => context)
 
     const toolkit = createToolkitFromCanvas(canvas, { alpha: false })
     expect(toolkit?.context).toBe(context)
@@ -24,7 +23,7 @@ describe("toolkit", () => {
 
   it("returns null when a canvas cannot create WebGL2", () => {
     const canvas = document.createElement("canvas")
-    canvas.getContext = vi.fn().mockReturnValue(null)
+    canvas.getContext = mock(() => null)
 
     expect(createToolkitFromCanvas(canvas)).toBeNull()
   })
@@ -105,7 +104,7 @@ describe("toolkit", () => {
     const toolkit = createToolkit(context)
     const framebuffer = toolkit.createFramebuffer({ width: 16, height: 16 })
     const vertexArray = toolkit.createVertexArray({ attributes: [] })
-    const renderCallback = vi.fn(() => "rendered")
+    const renderCallback = mock(() => "rendered")
 
     expect(toolkit.withFramebuffer(framebuffer, renderCallback)).toBe("rendered")
     expect(toolkit.withVertexArray(vertexArray, renderCallback)).toBe("rendered")
@@ -125,18 +124,18 @@ describe("toolkit", () => {
 
     toolkit.dispose()
     const deletionCounts = {
-      buffers     : vi.mocked(context.deleteBuffer).mock.calls.length,
-      framebuffers: vi.mocked(context.deleteFramebuffer).mock.calls.length,
-      programs    : vi.mocked(context.deleteProgram).mock.calls.length,
-      textures    : vi.mocked(context.deleteTexture).mock.calls.length,
-      vertexArrays: vi.mocked(context.deleteVertexArray).mock.calls.length
+      buffers     : (context.deleteBuffer as unknown as ReturnType<typeof mock>).mock.calls.length,
+      framebuffers: (context.deleteFramebuffer as unknown as ReturnType<typeof mock>).mock.calls.length,
+      programs    : (context.deleteProgram as unknown as ReturnType<typeof mock>).mock.calls.length,
+      textures    : (context.deleteTexture as unknown as ReturnType<typeof mock>).mock.calls.length,
+      vertexArrays: (context.deleteVertexArray as unknown as ReturnType<typeof mock>).mock.calls.length
     }
 
     toolkit.dispose()
-    expect(vi.mocked(context.deleteBuffer).mock.calls).toHaveLength(deletionCounts.buffers)
-    expect(vi.mocked(context.deleteFramebuffer).mock.calls).toHaveLength(deletionCounts.framebuffers)
-    expect(vi.mocked(context.deleteProgram).mock.calls).toHaveLength(deletionCounts.programs)
-    expect(vi.mocked(context.deleteTexture).mock.calls).toHaveLength(deletionCounts.textures)
-    expect(vi.mocked(context.deleteVertexArray).mock.calls).toHaveLength(deletionCounts.vertexArrays)
+    expect((context.deleteBuffer as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.buffers)
+    expect((context.deleteFramebuffer as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.framebuffers)
+    expect((context.deleteProgram as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.programs)
+    expect((context.deleteTexture as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.textures)
+    expect((context.deleteVertexArray as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.vertexArrays)
   })
 })

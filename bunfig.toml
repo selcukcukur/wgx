@@ -1,0 +1,15 @@
+[test]
+# Register browser globals once for the Bun test process. WGX tests exercise
+# canvas and context behavior but do not need a full browser runtime.
+preload = ["very-happy-dom/register", "./tests/setup.ts"]
+
+# Test files verify WGX behavior and are not part of the runtime surface whose
+# coverage we want to measure.
+coverageSkipTestFiles = true
+
+# Keep the portable runtime and native helpers under the same executable source
+# coverage contract used by the package validation workflow.
+coverageThreshold = { lines = 0.90, functions = 0.90 }
+coveragePathIgnorePatterns = ["tests/**"]
+coverageReporter = ["text", "lcov"]
+coverageDir = "coverage"

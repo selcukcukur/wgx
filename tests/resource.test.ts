@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 
 import {
   createBuffer,
@@ -80,8 +80,8 @@ describe("resources", () => {
     expect(resource.width).toBe(128)
     expect(resource.height).toBe(64)
     expect(resource.depth).not.toBeNull()
-    expect(context.framebufferTexture2D).toHaveBeenCalledOnce()
-    expect(context.framebufferRenderbuffer).toHaveBeenCalledOnce()
+    expect(context.framebufferTexture2D).toHaveBeenCalledTimes(1)
+    expect(context.framebufferRenderbuffer).toHaveBeenCalledTimes(1)
 
     deleteFramebuffer(context, resource)
     expect(context.deleteRenderbuffer).toHaveBeenCalledWith(resource.depth)
@@ -96,7 +96,7 @@ describe("resources", () => {
 
     context.checkFramebufferStatus = () => 0
     expect(createFramebuffer(context, { width: 1, height: 1 })).toBeNull()
-    expect(context.deleteFramebuffer).toHaveBeenCalledOnce()
+    expect(context.deleteFramebuffer).toHaveBeenCalledTimes(1)
   })
 
   it("restores framebuffer and viewport after success and failure", () => {
@@ -122,8 +122,8 @@ describe("resources", () => {
       strict: true
     })!
 
-    expect(context.vertexAttribPointer).toHaveBeenCalledOnce()
-    expect(context.vertexAttribIPointer).toHaveBeenCalledOnce()
+    expect(context.vertexAttribPointer).toHaveBeenCalledTimes(1)
+    expect(context.vertexAttribIPointer).toHaveBeenCalledTimes(1)
     expect(context.vertexAttribDivisor).toHaveBeenCalledWith(1, 1)
     expect(context.bindBuffer).toHaveBeenCalledWith(context.ELEMENT_ARRAY_BUFFER, expect.any(Object))
 

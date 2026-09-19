@@ -1,6 +1,5 @@
 # Ignore : Dependencies
 node_modules/
-.pnpm-store/
 
 # Ignore : Debug
 *.log
@@ -9,6 +8,7 @@ node_modules/
 
 # Ignore : Outputs
 dist/
+*.tgz
 
 # Ignore : IDE
 .idea/
@@ -17,7 +17,10 @@ dist/
 
 # Ignore : Testing
 coverage/
-jest.config.js
+benchmark-results.txt
+benchmark-results.json
+benchmark-results.md
+benchmark-environment.txt
 
 # Ignore : CI/CD & Deployment
 .DS_Store

@@ -1,11 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, mock } from "bun:test"
 
 import { clear, createRenderLoop, draw, setViewport } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("render", () => {
-  afterEach(() => vi.unstubAllGlobals())
-
   it("clears selected attachments", () => {
     const context = createWebGL2Mock()
     clear(context, { color: [1, 0.5, 0.25, 1], depth: 1, stencil: 0 })
@@ -24,7 +22,7 @@ describe("render", () => {
   ] as const)("dispatches draw options to %s", (options, method) => {
     const context = createWebGL2Mock()
     draw(context, options)
-    expect(context[method]).toHaveBeenCalledOnce()
+    expect(context[method]).toHaveBeenCalledTimes(1)
   })
 
   it("rejects invalid draw ranges", () => {
@@ -41,25 +39,34 @@ describe("render", () => {
 
   it("starts, advances, clamps delta, and stops a render loop", () => {
     const callbacks: FrameRequestCallback[] = []
-    const cancel = vi.fn()
-    vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => {
+    const cancel = mock()
+    const originalRequestAnimationFrame = globalThis.requestAnimationFrame
+    const originalCancelAnimationFrame = globalThis.cancelAnimationFrame
+
+    globalThis.requestAnimationFrame = mock((callback: FrameRequestCallback) => {
       callbacks.push(callback)
       return callbacks.length
-    }))
-    vi.stubGlobal("cancelAnimationFrame", cancel)
-    const render = vi.fn()
-    const loop = createRenderLoop(render)
+    })
+    globalThis.cancelAnimationFrame = cancel
 
-    loop.start()
-    loop.start()
-    callbacks.shift()!(100)
-    callbacks.shift()!(500)
+    try {
+      const render = mock()
+      const loop = createRenderLoop(render)
 
-    expect(render).toHaveBeenNthCalledWith(1, { time: 100, delta: 0, frame: 0 })
-    expect(render).toHaveBeenNthCalledWith(2, { time: 500, delta: 0.1, frame: 1 })
-    expect(loop.running).toBe(true)
-    loop.stop()
-    expect(cancel).toHaveBeenCalledOnce()
-    expect(loop.running).toBe(false)
+      loop.start()
+      loop.start()
+      callbacks.shift()!(100)
+      callbacks.shift()!(500)
+
+      expect(render).toHaveBeenNthCalledWith(1, { time: 100, delta: 0, frame: 0 })
+      expect(render).toHaveBeenNthCalledWith(2, { time: 500, delta: 0.1, frame: 1 })
+      expect(loop.running).toBe(true)
+      loop.stop()
+      expect(cancel).toHaveBeenCalledTimes(1)
+      expect(loop.running).toBe(false)
+    } finally {
+      globalThis.requestAnimationFrame = originalRequestAnimationFrame
+      globalThis.cancelAnimationFrame = originalCancelAnimationFrame
+    }
   })
 })

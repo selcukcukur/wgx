@@ -1,4 +1,4 @@
-import { BaseOptions } from "../option"
+import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 import { getUniformLocation } from "../utility/get-uniform-location"
 
