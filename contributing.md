@@ -2,13 +2,16 @@
 
 ## Setup
 
-Use Node.js 20 or newer and the pnpm version declared in `package.json`.
+Use the Bun version declared in `package.json`.
 
 ```bash
-corepack enable
-pnpm install
-pnpm check
+bun install
+bun run check
+bun run test
+bun run build
 ```
+
+WGX tests use Bun's native test runner and register browser globals through `very-happy-dom`.
 
 ## Changes
 

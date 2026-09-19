@@ -7,7 +7,7 @@ WGX provides one backend-neutral resource and render-pass model for application 
 ## Installation
 
 ```bash
-pnpm add @obvia/wgx
+bun add @obvia/wgx
 ```
 
 ## Quick Start
@@ -1633,23 +1633,27 @@ GPU resources remain caller-owned. Delete buffers, shaders, programs, textures a
 - WebGPU is used when available and selected; WebGL2 is the portable rendering fallback.
 - TypeScript declarations are bundled with the package.
 - ESM and CommonJS builds are provided.
-- Node.js 20+ is required for package tooling; rendering requires a browser graphics context.
+- Bun is the package, test, benchmark and build workflow runtime; rendering requires a browser graphics context.
 
 ## Development
 
 ```bash
-pnpm install
-pnpm check
-pnpm coverage
-pnpm pack --dry-run
+bun install
+bun run check
+bun run test
+bun run coverage
+bun run build
+bun run pack
 ```
+
+Tests run with `bun:test`; DOM and canvas globals are registered through `very-happy-dom`. Builds are produced with `tsdown` for ESM and CommonJS consumers.
 
 ## Release Checklist
 
-1. Run `pnpm check` and `pnpm pack --dry-run`.
+1. Run `bun run check`, `bun run test`, `bun run coverage`, and `bun run pack`.
 2. Confirm `package.json` and `changelog.md` contain the target version.
-3. Commit, tag the release as `v0.7.0`, and push the tag.
-4. GitHub Actions validates and publishes the public package with npm provenance.
+3. Commit, tag the release as `v0.8.0`, and publish the GitHub release.
+4. GitHub Actions re-runs Bun tests, TypeScript checks, and the tsdown build before publishing with npm provenance.
 
 ## License
 
