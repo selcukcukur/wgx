@@ -117,3 +117,28 @@ export {
   type CompileShaderOptions,
   type CreateShaderOptions
 } from "./shader"
+
+// WGX
+export { createWGX } from "./wgx/create-wgx"
+export type {
+  CreateWGXOptions,
+  WGXBackend,
+  WGXBackendPreference,
+  WGXBuffer,
+  WGXBufferHint,
+  WGXBufferOptions,
+  WGXBufferUsage,
+  WGXCapabilities,
+  WGXDevice,
+  WGXIndexFormat,
+  WGXPrimitiveTopology,
+  WGXRenderOptions,
+  WGXRenderPass,
+  WGXRenderPipeline,
+  WGXRenderPipelineOptions,
+  WGXShader,
+  WGXShaderOptions,
+  WGXVertexAttribute,
+  WGXVertexBufferLayout,
+  WGXVertexFormat
+} from "./wgx/type"
