@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.7.0 - 2026-09-19
+
+### Added
+
+- Portable RGBA8 texture render targets through `render({ target })` for offscreen rendering and post-processing workflows.
+- `fragment.targetFormat` so render pipelines explicitly declare whether they target the presentation canvas or a portable texture format.
+- Target-size-aware viewport, scissor, depth, and stencil attachment handling across WebGPU and WebGL2.
+
+### Performance
+
+- Lazily created and cached WebGL2 framebuffer/depth-stencil resources for texture targets instead of rebuilding attachments on every pass.
+- Reused the managed WebGPU depth/stencil attachment while the active render-target dimensions remain unchanged.
+
+### Fixed
+
+- Rejected render-target textures that were not created with `render-attachment` usage before backend submission.
+- Rejected pipelines whose declared color target format does not match the active canvas or texture target.
+- Prevented the active render target from being sampled through a bind group in the same pass, aligning WebGPU validation with WebGL2 feedback-loop safety.
+- Validated viewport and scissor rectangles against offscreen texture dimensions instead of always using the presentation surface.
+- Removed a duplicate portable stencil-clear validation call.
+
+### Documentation
+
+- Added an offscreen render-target and post-processing workflow with explicit target-format guidance.
+- Updated the portable API overview, backend support matrix, depth/stencil attachment notes, and release checklist for the 0.7.0 surface.
+
 ## 0.6.0 - 2026-09-19
 
 ### Added
