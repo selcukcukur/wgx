@@ -1,7 +1,13 @@
 import { createProgram } from "../program/create-program"
 import { linkProgram } from "../program/link-program"
 import { compileShader } from "../shader/compile-shader"
-import { validateBufferOptions, validateBufferWrite } from "./internal"
+import {
+  validateBufferOptions,
+  validateBufferWrite,
+  validateIndexBufferOffset,
+  validateVertexBufferLayouts,
+  validateVertexBufferOffset
+} from "./internal"
 import type {
   CreateWGXOptions,
   WGXBuffer,
@@ -356,6 +362,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     createRenderPipeline(pipelineOptions: WGXRenderPipelineOptions) {
       if (disposed) throw new Error("WGX device has already been disposed.")
       const shader = assertShader(pipelineOptions.shader)
+      validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       const native = createProgram(context, { strict: true })
       if (!native) throw new Error("Failed to create WebGL2 render pipeline program.")
 
@@ -486,7 +493,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           if (!resource.usage.includes("vertex")) {
             throw new Error("WGX buffer was not created with `vertex` usage.")
           }
-          if (offset < 0 || offset >= resource.size) throw new Error("WGX vertex buffer offset is outside the buffer.")
+          validateVertexBufferOffset(resource.size, offset)
           vertexBindings.set(slot, { buffer: resource, offset })
         },
 
@@ -495,7 +502,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           if (!resource.usage.includes("index")) {
             throw new Error("WGX buffer was not created with `index` usage.")
           }
-          if (offset < 0 || offset >= resource.size) throw new Error("WGX index buffer offset is outside the buffer.")
+          validateIndexBufferOffset(resource.size, offset, format)
           indexBinding = { buffer: resource, format, offset }
         },
 

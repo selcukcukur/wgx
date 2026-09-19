@@ -33,8 +33,13 @@ export async function createWGX(options: CreateWGXOptions): Promise<WGXDevice> {
   const backend = options.backend ?? "auto"
 
   if (backend === "auto" || backend === "webgpu") {
-    const device = await createWebGPUBackend(options)
-    if (device) return device
+    try {
+      const device = await createWebGPUBackend(options)
+      if (device) return device
+    } catch (error) {
+      if (backend === "webgpu") throw error
+    }
+
     if (backend === "webgpu") {
       throw new Error("WGX could not initialize the requested WebGPU backend.")
     }

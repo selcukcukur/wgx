@@ -1,4 +1,10 @@
-import { validateBufferOptions, validateBufferWrite } from "./internal"
+import {
+  validateBufferOptions,
+  validateBufferWrite,
+  validateIndexBufferOffset,
+  validateVertexBufferLayouts,
+  validateVertexBufferOffset
+} from "./internal"
 import type {
   CreateWGXOptions,
   WGXBuffer,
@@ -254,6 +260,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     createRenderPipeline(pipelineOptions: WGXRenderPipelineOptions) {
       if (disposed) throw new Error("WGX device has already been disposed.")
       const shader = assertShader(pipelineOptions.shader)
+      validateVertexBufferLayouts(pipelineOptions.vertex?.buffers ?? [])
       const primitive = pipelineOptions.primitive ?? {}
       const native = nativeDevice.createRenderPipeline({
         layout: "auto",
@@ -341,9 +348,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           if (!resource.usage.includes("vertex")) {
             throw new Error("WGX buffer was not created with `vertex` usage.")
           }
-          if (!Number.isInteger(offset) || offset < 0 || offset >= resource.size) {
-            throw new Error("WGX vertex buffer offset is outside the buffer.")
-          }
+          validateVertexBufferOffset(resource.size, offset)
           nativePass.setVertexBuffer(slot, resource.native, offset)
         },
 
@@ -352,9 +357,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           if (!resource.usage.includes("index")) {
             throw new Error("WGX buffer was not created with `index` usage.")
           }
-          if (!Number.isInteger(offset) || offset < 0 || offset >= resource.size) {
-            throw new Error("WGX index buffer offset is outside the buffer.")
-          }
+          validateIndexBufferOffset(resource.size, offset, indexFormat)
           indexBinding = { buffer: resource, format: indexFormat, offset }
           nativePass.setIndexBuffer(resource.native, indexFormat, offset)
         },

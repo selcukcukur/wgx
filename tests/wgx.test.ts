@@ -79,6 +79,32 @@ describe("WGX WebGL2 backend", () => {
     expect(pipeline.destroyed).toBe(true)
   })
 
+  it("applies portable alignment and vertex layout validation before backend work", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    expect(() => wgx.createBuffer({
+      data: new Uint8Array([1, 2, 3]),
+      usage: ["vertex"]
+    })).toThrow("aligned to four bytes")
+
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+
+    expect(() => wgx.createRenderPipeline({
+      shader,
+      vertex: {
+        buffers: [{
+          arrayStride: 8,
+          attributes: [{ shaderLocation: 0, offset: 4, format: "float32x2" }]
+        }]
+      }
+    })).toThrow("exceeds its vertex buffer stride")
+  })
+
   it("rejects invalid buffer usage and cross-device resources", async () => {
     const firstCanvas = document.createElement("canvas")
     const secondCanvas = document.createElement("canvas")
@@ -182,6 +208,23 @@ describe("WGX WebGPU backend", () => {
     wgx.dispose()
     expect(nativeBuffer.destroy).toHaveBeenCalledOnce()
     expect(canvasContext.unconfigure).toHaveBeenCalledOnce()
+  })
+
+  it("falls back when automatic WebGPU initialization fails", async () => {
+    Object.defineProperty(navigator, "gpu", {
+      configurable: true,
+      value: {
+        requestAdapter: vi.fn(async () => { throw new Error("adapter failure") }),
+        getPreferredCanvasFormat: vi.fn()
+      }
+    })
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn((type: string) => type === "webgl2" ? context : null) as typeof canvas.getContext
+
+    const wgx = await createWGX({ canvas, backend: "auto" })
+
+    expect(wgx.backend).toBe("webgl2")
   })
 
   it("does not silently fall back when WebGPU is explicitly required", async () => {
