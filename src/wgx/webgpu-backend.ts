@@ -1,8 +1,10 @@
 import {
+  isPromiseLike,
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
   validateIndexBufferOffset,
+  validateRenderOptions,
   validateTextureData,
   validateTextureSize,
   validateTextureWrite,
@@ -212,6 +214,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   const samplers = new Set<WebGPUSamplerResource>()
   const bindGroups = new Set<WebGPUBindGroupResource>()
   let deviceState: "ready" | "lost" | "disposed" = "ready"
+  let renderActive = false
   let resolveLost!: (info: WGXDeviceLostInfo) => void
   const lost = new Promise<WGXDeviceLostInfo>(resolve => {
     resolveLost = resolve
@@ -610,7 +613,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       const renderOptions = typeof input === "function" ? {} : input
       const renderCallback = typeof input === "function" ? input : callback
       if (!renderCallback) throw new Error("WGX render callback is required.")
+      if (renderActive) throw new Error("WGX render passes cannot be nested on the same device.")
 
+      validateRenderOptions(options.canvas.width, options.canvas.height, renderOptions)
       const commandEncoder = nativeDevice.createCommandEncoder()
       const clearColor = renderOptions.clearColor
       const nativePass = commandEncoder.beginRenderPass({
@@ -636,15 +641,23 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       }
 
       let pipeline: WebGPUPipelineResource | null = null
+      let passActive = true
       let indexBinding: { buffer: WebGPUBufferResource; format: WGXIndexFormat; offset: number } | null = null
+
+      const assertPassActive = () => {
+        if (!passActive) throw new Error("WGX render pass is no longer active.")
+        assertDeviceReady()
+      }
 
       const pass: WGXRenderPass = {
         setPipeline(value) {
+          assertPassActive()
           pipeline = assertPipeline(value)
           nativePass.setPipeline(pipeline.native)
         },
 
         setVertexBuffer(slot, buffer, offset = 0) {
+          assertPassActive()
           if (!Number.isInteger(slot) || slot < 0) throw new Error("WGX vertex buffer slot must be a non-negative integer.")
           const resource = assertBuffer(buffer)
           if (!resource.usage.includes("vertex")) {
@@ -655,6 +668,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
 
         setIndexBuffer(buffer, indexFormat, offset = 0) {
+          assertPassActive()
           const resource = assertBuffer(buffer)
           if (!resource.usage.includes("index")) {
             throw new Error("WGX buffer was not created with `index` usage.")
@@ -665,6 +679,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
 
         setBindGroup(index, value) {
+          assertPassActive()
           validateBindingIndex(index, "bind-group index")
           if (!pipeline) throw new Error("WGX render pipeline must be set before binding shader resources.")
           const bindGroup = assertBindGroup(value)
@@ -681,6 +696,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
+          assertPassActive()
           if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
           if (!Number.isInteger(vertexCount) || vertexCount < 0) {
             throw new Error("WGX vertex count must be a non-negative integer.")
@@ -695,6 +711,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
 
         drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) {
+          assertPassActive()
           if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
           if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
           if (!Number.isInteger(indexCount) || indexCount < 0) {
@@ -715,9 +732,15 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         }
       }
 
+      renderActive = true
       try {
-        renderCallback(pass)
+        const result = renderCallback(pass)
+        if (isPromiseLike(result)) {
+          throw new Error("WGX render callback must be synchronous.")
+        }
       } finally {
+        passActive = false
+        renderActive = false
         nativePass.end()
       }
 

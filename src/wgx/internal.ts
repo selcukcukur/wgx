@@ -1,4 +1,11 @@
-import type { WGXBufferUsage, WGXIndexFormat, WGXTextureData, WGXVertexBufferLayout, WGXVertexFormat } from "./type"
+import type {
+  WGXBufferUsage,
+  WGXIndexFormat,
+  WGXRenderOptions,
+  WGXTextureData,
+  WGXVertexBufferLayout,
+  WGXVertexFormat
+} from "./type"
 
 /** Resolve the byte length of a buffer source without copying its contents. */
 export function getBufferSourceByteLength(data: BufferSource): number {
@@ -166,4 +173,30 @@ export function validateUniformBufferRange(
   if (!Number.isInteger(size) || size <= 0 || size % 4 !== 0 || offset + size > bufferSize) {
     throw new Error("WGX uniform-buffer binding range must be four-byte aligned and remain inside the allocated buffer.")
   }
+}
+
+/** Validate render-pass options against the active presentation surface. */
+export function validateRenderOptions(width: number, height: number, options: WGXRenderOptions): void {
+  if (options.clearColor && !options.clearColor.every(Number.isFinite)) {
+    throw new Error("WGX clear color values must be finite numbers.")
+  }
+
+  if (!options.viewport) return
+
+  const [x, y, viewportWidth, viewportHeight] = options.viewport
+  if (![x, y, viewportWidth, viewportHeight].every(Number.isFinite)) {
+    throw new Error("WGX viewport values must be finite numbers.")
+  }
+  if (x < 0 || y < 0 || viewportWidth <= 0 || viewportHeight <= 0) {
+    throw new Error("WGX viewport offsets must be non-negative and dimensions must be positive.")
+  }
+  if (x + viewportWidth > width || y + viewportHeight > height) {
+    throw new Error("WGX viewport exceeds the active presentation surface.")
+  }
+}
+
+/** Return whether a render callback returned an asynchronous result. */
+export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  if ((typeof value !== "object" || value === null) && typeof value !== "function") return false
+  return typeof (value as { then?: unknown }).then === "function"
 }

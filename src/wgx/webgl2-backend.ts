@@ -2,10 +2,12 @@ import { createProgram } from "../program/create-program"
 import { linkProgram } from "../program/link-program"
 import { compileShader } from "../shader/compile-shader"
 import {
+  isPromiseLike,
+  validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
-  validateBindingIndex,
   validateIndexBufferOffset,
+  validateRenderOptions,
   validateTextureData,
   validateTextureSize,
   validateTextureUnit,
@@ -220,6 +222,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
   const owner = Symbol("wgx-webgl2-device")
   let deviceState: "ready" | "lost" | "disposed" = "ready"
+  let renderActive = false
   let resolveLost!: (info: WGXDeviceLostInfo) => void
   const lost = new Promise<WGXDeviceLostInfo>(resolve => {
     resolveLost = resolve
@@ -844,7 +847,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       const renderOptions = typeof input === "function" ? {} : input
       const renderCallback = typeof input === "function" ? input : callback
       if (!renderCallback) throw new Error("WGX render callback is required.")
+      if (renderActive) throw new Error("WGX render passes cannot be nested on the same device.")
 
+      validateRenderOptions(context.drawingBufferWidth, context.drawingBufferHeight, renderOptions)
       const viewport = renderOptions.viewport ?? [0, 0, context.drawingBufferWidth, context.drawingBufferHeight] as const
       setViewport(viewport)
 
@@ -855,11 +860,18 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       }
 
       let pipeline: WebGL2PipelineResource | null = null
+      let passActive = true
       const vertexBindings = new Map<number, VertexBinding>()
       const boundGroups = new Map<number, WebGL2BindGroupResource>()
       let indexBinding: IndexBinding | null = null
 
+      const assertPassActive = () => {
+        if (!passActive) throw new Error("WGX render pass is no longer active.")
+        assertDeviceReady()
+      }
+
       const prepareDraw = () => {
+        assertPassActive()
         if (!pipeline) throw new Error("WGX render pipeline must be set before drawing.")
         bindProgram(pipeline.native)
         applyPrimitiveState(pipeline)
@@ -905,12 +917,14 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
       const pass: WGXRenderPass = {
         setPipeline(value) {
+          assertPassActive()
           const nextPipeline = assertPipeline(value)
           if (pipeline !== nextPipeline) boundGroups.clear()
           pipeline = nextPipeline
         },
 
         setVertexBuffer(slot, buffer, offset = 0) {
+          assertPassActive()
           if (!Number.isInteger(slot) || slot < 0) throw new Error("WGX vertex buffer slot must be a non-negative integer.")
           const resource = assertBuffer(buffer)
           if (!resource.usage.includes("vertex")) {
@@ -921,6 +935,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         },
 
         setIndexBuffer(buffer, format, offset = 0) {
+          assertPassActive()
           const resource = assertBuffer(buffer)
           if (!resource.usage.includes("index")) {
             throw new Error("WGX buffer was not created with `index` usage.")
@@ -930,6 +945,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         },
 
         setBindGroup(index, value) {
+          assertPassActive()
           validateBindingIndex(index, "bind-group index")
           if (!pipeline) throw new Error("WGX render pipeline must be set before binding shader resources.")
           const bindGroup = assertBindGroup(value)
@@ -943,6 +959,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         },
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
+          assertPassActive()
           if (!Number.isInteger(vertexCount) || vertexCount < 0) {
             throw new Error("WGX vertex count must be a non-negative integer.")
           }
@@ -963,6 +980,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         },
 
         drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) {
+          assertPassActive()
           if (!indexBinding) throw new Error("WGX index buffer must be set before indexed drawing.")
           if (!Number.isInteger(indexCount) || indexCount < 0) {
             throw new Error("WGX index count must be a non-negative integer.")
@@ -990,7 +1008,16 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         }
       }
 
-      renderCallback(pass)
+      renderActive = true
+      try {
+        const result = renderCallback(pass)
+        if (isPromiseLike(result)) {
+          throw new Error("WGX render callback must be synchronous.")
+        }
+      } finally {
+        passActive = false
+        renderActive = false
+      }
     },
 
     invalidateState() {

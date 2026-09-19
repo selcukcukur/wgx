@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { createWGX } from "@obvia/wgx"
+import { createWGX, type WGXRenderPass } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 const originalGpu = Object.getOwnPropertyDescriptor(navigator, "gpu")
@@ -185,6 +185,25 @@ describe("WGX WebGL2 backend", () => {
 
     wgx.dispose()
     expect(wgx.state).toBe("disposed")
+  })
+
+  it("keeps render passes synchronous, scoped, and non-reentrant", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = vi.fn().mockReturnValue(context)
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    let escapedPass!: WGXRenderPass
+    wgx.render(pass => {
+      escapedPass = pass
+    })
+
+    expect(() => escapedPass.draw(0)).toThrow("no longer active")
+    expect(() => wgx.render({ viewport: [0, 0, 641, 480] }, () => {})).toThrow("exceeds")
+    expect(() => wgx.render(() => {
+      wgx.render(() => {})
+    })).toThrow("cannot be nested")
+    expect(() => wgx.render(async () => {})).toThrow("must be synchronous")
   })
 
   it("rejects invalid buffer usage and cross-device resources", async () => {
