@@ -778,6 +778,30 @@ describe("WGX WebGL2 backend", () => {
     expect(() => wgx.render({ targets: [albedo, mismatched] }, () => {}))
       .toThrow("identical texture formats")
   })
+
+  it("generates mipmaps through the WebGL2 hardware path", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const texture = wgx.createTexture({
+      width: 4,
+      height: 4,
+      format: "r8unorm",
+      mipLevelCount: 3,
+      data: new Uint8Array(16)
+    })
+    expect(context.texParameteri).toHaveBeenCalledWith(
+      context.TEXTURE_2D, context.TEXTURE_MAX_LEVEL, 2
+    )
+
+    await texture.generateMipmaps()
+    expect(context.generateMipmap).toHaveBeenCalledWith(context.TEXTURE_2D)
+
+    const flat = wgx.createTexture({ width: 4, height: 4, data: new Uint8Array(64) })
+    await expect(flat.generateMipmaps()).rejects.toThrow("more than one mip level")
+  })
 })
 
 describe("WGX WebGPU backend", () => {
@@ -1389,7 +1413,7 @@ describe("WGX WebGPU backend", () => {
     const nativeTexture = { createView: mock(() => ({ kind: "view" })), destroy: mock() }
     const stagingBuffer = {
       mapAsync: mock(async () => {}),
-      getMappedRange: mock(() => new Uint8Array(256).fill(7).buffer),
+      getMappedRange: mock(() => new Uint8Array(1024).fill(7).buffer),
       unmap: mock(),
       destroy: mock()
     }
@@ -1468,6 +1492,19 @@ describe("WGX WebGPU backend", () => {
       mipmapFilter: "linear",
       label: "trilinear"
     }))
+
+    await texture.generateMipmaps()
+    expect(queue.writeTexture).toHaveBeenLastCalledWith(
+      { texture: nativeTexture, mipLevel: 2, origin: { x: 0, y: 0, z: 0 } },
+      expect.any(Uint8Array),
+      { bytesPerRow: 1 },
+      { width: 1, height: 1, depthOrArrayLayers: 1 }
+    )
+    const mip1Write = queue.writeTexture.mock.calls.at(-2)
+    expect(mip1Write?.[0]).toEqual({ texture: nativeTexture, mipLevel: 1, origin: { x: 0, y: 0, z: 0 } })
+    expect(mip1Write?.[2]).toEqual({ bytesPerRow: 2 })
+    expect(mip1Write?.[3]).toEqual({ width: 2, height: 2, depthOrArrayLayers: 1 })
+    expect(new Uint8Array(mip1Write?.[1] as Uint8Array)).toEqual(new Uint8Array([7, 7, 7, 7]))
   })
 
   it("renders to multiple color attachments on WebGPU", async () => {

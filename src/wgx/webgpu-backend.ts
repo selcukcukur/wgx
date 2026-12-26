@@ -270,6 +270,44 @@ function alignBufferSize(size: number): number {
 }
 
 /**
+ * Downsample one texture level into the next mip level using a box filter.
+ *
+ * Each destination pixel averages the source rectangle mapped to it, which
+ * matches exact 2x2 texel blocks for power-of-two sizes and stays correct
+ * for arbitrary dimensions.
+ */
+function downsampleTextureLevel(
+  source: Uint8Array,
+  sourceWidth: number,
+  sourceHeight: number,
+  bytesPerPixel: number,
+  destWidth: number,
+  destHeight: number
+): Uint8Array {
+  const dest = new Uint8Array(destWidth * destHeight * bytesPerPixel)
+  for (let y = 0; y < destHeight; y++) {
+    const sy0 = Math.floor((y * sourceHeight) / destHeight)
+    const sy1 = Math.max(sy0 + 1, Math.floor(((y + 1) * sourceHeight) / destHeight))
+    for (let x = 0; x < destWidth; x++) {
+      const sx0 = Math.floor((x * sourceWidth) / destWidth)
+      const sx1 = Math.max(sx0 + 1, Math.floor(((x + 1) * sourceWidth) / destWidth))
+      for (let c = 0; c < bytesPerPixel; c++) {
+        let sum = 0
+        let count = 0
+        for (let sy = sy0; sy < sy1; sy++) {
+          for (let sx = sx0; sx < sx1; sx++) {
+            sum += source[(sy * sourceWidth + sx) * bytesPerPixel + c] ?? 0
+            count++
+          }
+        }
+        dest[(y * destWidth + x) * bytesPerPixel + c] = Math.round(sum / count)
+      }
+    }
+  }
+  return dest
+}
+
+/**
  * Create the WebGPU implementation used by the backend-neutral WGX device
  *
  * Returns `null` when WebGPU is unavailable so `auto` selection can fall back
@@ -753,6 +791,36 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             return result
           } finally {
             staging.destroy()
+          }
+        },
+
+        async generateMipmaps() {
+          assertDeviceReady()
+          if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          if (mipLevelCount <= 1) {
+            throw new Error("WGX texture mipmap generation requires more than one mip level.")
+          }
+          if (!usage.includes("copy-src")) {
+            throw new Error("WGX texture mipmap generation on WebGPU requires `copy-src` usage.")
+          }
+
+          const bytesPerPixel = getTextureFormatBytesPerPixel(textureFormat)
+          let levelWidth = width
+          let levelHeight = height
+          let levelData = await resource.read({ mipLevel: 0 })
+          for (let level = 1; level < mipLevelCount; level++) {
+            const levelSize = getTextureMipLevelSize(width, height, level)
+            levelData = downsampleTextureLevel(
+              levelData,
+              levelWidth,
+              levelHeight,
+              bytesPerPixel,
+              levelSize.width,
+              levelSize.height
+            )
+            resource.write(levelData, { mipLevel: level })
+            levelWidth = levelSize.width
+            levelHeight = levelSize.height
           }
         },
 

@@ -810,6 +810,16 @@ export interface WGXTexture {
    */
   read(options?: { mipLevel?: number }): Promise<Uint8Array>
 
+  /**
+   * Generate mip levels below level zero from the base image
+   *
+   * Requires the texture to be created with more than one mip level.
+   * The WebGL2 backend uses the GPU `generateMipmap` path; the WebGPU
+   * backend performs a CPU-side box downsample through texture readback
+   * and therefore additionally requires `copy-src` usage.
+   */
+  generateMipmaps(): Promise<void>
+
   /** Release the native texture */
   destroy(): void
 }

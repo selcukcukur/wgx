@@ -1080,6 +1080,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           level === 0 ? data ?? null : null
         )
       }
+      context.texParameteri(context.TEXTURE_2D, context.TEXTURE_BASE_LEVEL, 0)
+      context.texParameteri(context.TEXTURE_2D, context.TEXTURE_MAX_LEVEL, mipLevelCount - 1)
 
       let destroyed = false
       const resource: WebGL2TextureResource = {
@@ -1160,6 +1162,16 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
             bindFramebuffer(previousFramebuffer)
             context.deleteFramebuffer(framebuffer)
           }
+        },
+
+        async generateMipmaps() {
+          assertDeviceReady()
+          if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          if (mipLevelCount <= 1) {
+            throw new Error("WGX texture mipmap generation requires more than one mip level.")
+          }
+          bindTextureUnit(0, native)
+          context.generateMipmap(context.TEXTURE_2D)
         },
 
         destroy() {
