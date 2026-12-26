@@ -1369,10 +1369,14 @@ describe("WGX WebGPU backend", () => {
       format: "r8unorm",
       usage: ["texture-binding", "copy-src"],
       mipLevelCount: 3,
-      data: new Uint8Array(16)
+      data: new Uint8Array(16),
+      label: "mip-chain"
     })
     expect(texture.mipLevelCount).toBe(3)
-    expect(nativeDevice.createTexture).toHaveBeenCalledWith(expect.objectContaining({ mipLevelCount: 3 }))
+    expect(nativeDevice.createTexture).toHaveBeenCalledWith(expect.objectContaining({
+      mipLevelCount: 3,
+      label: "mip-chain"
+    }))
 
     texture.write(new Uint8Array(4), { mipLevel: 1 })
     expect(queue.writeTexture).toHaveBeenLastCalledWith(
@@ -1393,10 +1397,11 @@ describe("WGX WebGPU backend", () => {
     expect(() => texture.write(new Uint8Array(1), { mipLevel: 3 })).toThrow("outside the allocated mip range")
     await expect(texture.read({ mipLevel: 9 })).rejects.toThrow("outside the allocated mip range")
 
-    wgx.createSampler({ minFilter: "linear", mipmapFilter: "linear" })
+    wgx.createSampler({ minFilter: "linear", mipmapFilter: "linear", label: "trilinear" })
     expect(nativeDevice.createSampler).toHaveBeenCalledWith(expect.objectContaining({
       minFilter: "linear",
-      mipmapFilter: "linear"
+      mipmapFilter: "linear",
+      label: "trilinear"
     }))
   })
 

@@ -372,6 +372,14 @@ export interface WGXBufferOptions {
    * @default static
    */
   hint?: WGXBufferHint
+
+  /**
+   * Optional debug label shown in GPU validation errors and debug tooling
+   *
+   * Passed through to the native backend when supported (WebGPU). Ignored
+   * by the WebGL2 backend.
+   */
+  label?: string
 }
 
 /**
@@ -445,6 +453,14 @@ export interface WGXShaderOptions {
     /** Optional stable attribute locations */
     attributes?: Record<string, number>
   }
+
+  /**
+   * Optional debug label shown in GPU validation errors and debug tooling
+   *
+   * Passed through to the native backend when supported (WebGPU). Ignored
+   * by the WebGL2 backend.
+   */
+  label?: string
 }
 
 /**
@@ -556,6 +572,14 @@ export interface WGXRenderPipelineOptions {
     /** Face culling mode */
     cullMode?: "none" | "front" | "back"
   }
+
+  /**
+   * Optional debug label shown in GPU validation errors and debug tooling
+   *
+   * Passed through to the native backend when supported (WebGPU). Ignored
+   * by the WebGL2 backend.
+   */
+  label?: string
 }
 
 /**
@@ -588,6 +612,14 @@ export interface WGXComputePipelineOptions {
    * @default computeMain
    */
   entryPoint?: string
+
+  /**
+   * Optional debug label shown in GPU validation errors and debug tooling
+   *
+   * Passed through to the native backend when supported (WebGPU). Ignored
+   * by the WebGL2 backend.
+   */
+  label?: string
 }
 
 /**
@@ -693,6 +725,14 @@ export interface WGXTextureOptions {
 
   /** Optional initial pixel data in the declared format */
   data?: WGXTextureData
+
+  /**
+   * Optional debug label shown in GPU validation errors and debug tooling
+   *
+   * Passed through to the native backend when supported (WebGPU). Ignored
+   * by the WebGL2 backend.
+   */
+  label?: string
 }
 
 /**
@@ -805,6 +845,14 @@ export interface WGXSamplerOptions {
    * @default clamp-to-edge
    */
   addressModeV?: WGXAddressMode
+
+  /**
+   * Optional debug label shown in GPU validation errors and debug tooling
+   *
+   * Passed through to the native backend when supported (WebGPU). Ignored
+   * by the WebGL2 backend.
+   */
+  label?: string
 }
 
 /**
@@ -908,6 +956,14 @@ export interface WGXBindGroupOptions {
 
   /** Resources assigned to shader bindings */
   entries: readonly WGXBindGroupEntry[]
+
+  /**
+   * Optional debug label shown in GPU validation errors and debug tooling
+   *
+   * Passed through to the native backend when supported (WebGPU). Ignored
+   * by the WebGL2 backend.
+   */
+  label?: string
 }
 
 /**

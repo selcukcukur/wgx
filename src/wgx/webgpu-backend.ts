@@ -451,7 +451,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       const allocatedSize = alignBufferSize(requestedSize)
       const native = nativeDevice.createBuffer({
         size  : allocatedSize,
-        usage : resolveBufferUsage(usage)
+        usage : resolveBufferUsage(usage),
+        label : bufferOptions.label
       })
       if (data) nativeDevice.queue.writeBuffer(native, 0, data)
 
@@ -516,7 +517,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         throw new Error("WGX WebGPU backend requires non-empty `webgpu` WGSL source.")
       }
 
-      const native = nativeDevice.createShaderModule({ code: shaderOptions.webgpu })
+      const native = nativeDevice.createShaderModule({ code: shaderOptions.webgpu, label: shaderOptions.label })
       let destroyed = false
       const resource: WebGPUShaderResource = {
         owner,
@@ -551,6 +552,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       const stencil = pipelineOptions.stencil
       const targetFormat = pipelineOptions.fragment?.targetFormat ?? "canvas"
       const native = nativeDevice.createRenderPipeline({
+        label: pipelineOptions.label,
         layout: "auto",
         vertex: {
           module     : shader.native,
@@ -614,6 +616,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       assertDeviceReady()
       const shader = assertShader(pipelineOptions.shader)
       const native = nativeDevice.createComputePipeline({
+        label: pipelineOptions.label,
         layout     : "auto",
         compute    : {
           module     : shader.native,
@@ -669,7 +672,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         size         : { width, height, depthOrArrayLayers: 1 },
         mipLevelCount,
         format       : textureFormat,
-        usage        : resolveTextureUsage(usage)
+        usage        : resolveTextureUsage(usage),
+        label        : textureOptions.label
       })
       if (data) {
         nativeDevice.queue.writeTexture(
@@ -770,7 +774,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         minFilter    : samplerOptions.minFilter ?? "linear",
         mipmapFilter : samplerOptions.mipmapFilter ?? "nearest",
         addressModeU : samplerOptions.addressModeU ?? "clamp-to-edge",
-        addressModeV : samplerOptions.addressModeV ?? "clamp-to-edge"
+        addressModeV : samplerOptions.addressModeV ?? "clamp-to-edge",
+        label        : samplerOptions.label
       })
 
       let destroyed = false
@@ -861,6 +866,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       }
 
       const native = nativeDevice.createBindGroup({
+        label: bindGroupOptions.label,
         layout: pipeline.native.getBindGroupLayout(bindGroupOptions.index),
         entries
       })
