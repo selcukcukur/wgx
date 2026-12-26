@@ -14,7 +14,7 @@ describe("toolkit", () => {
   it("creates a toolkit from a canvas", () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
 
     const toolkit = createToolkitFromCanvas(canvas, { alpha: false })
     expect(toolkit?.context).toBe(context)

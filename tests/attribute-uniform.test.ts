@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, mock } from "bun:test"
 
 import {
   bindAttribute,
@@ -41,7 +41,7 @@ describe("attribute", () => {
       if (parameter === context.ACTIVE_ATTRIBUTES) return 1
       return true
     }) as typeof context.getProgramParameter
-    context.getActiveAttrib = (() => ({
+    context.getActiveAttrib = mock(() => ({
       name: "aBoneIds",
       size: 1,
       type: context.UNSIGNED_INT_VEC4

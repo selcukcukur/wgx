@@ -7,7 +7,7 @@ describe("context", () => {
   it("requests only a WebGL2 context", () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
 
     expect(canvasContext(canvas)).toBe(context)
     expect(canvas.getContext).toHaveBeenCalledTimes(1)
@@ -17,7 +17,7 @@ describe("context", () => {
   it("supports object-style context creation", () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
 
     expect(canvasContext({ canvas, options: { alpha: false } })).toBe(context)
     expect(canvas.getContext).toHaveBeenCalledWith("webgl2", { alpha: false })
