@@ -21,7 +21,7 @@ export { resizeCanvas, type ResizeCanvasOptions } from "./canvas/resize-canvas"
 
 // Context
 export {
-  canvasContext,
+  createCanvasContext,
   type CanvasContextInput,
   type CanvasContextOptions
 } from "./context/canvas-context"

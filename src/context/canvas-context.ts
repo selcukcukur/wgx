@@ -33,18 +33,18 @@ export interface CanvasContextInput {
  * **Usage**
  * ```ts
  * // Silent mode (default): returns null if WebGL2 cannot be created
- * const context = canvasContext(canvas)
+ * const context = createCanvasContext(canvas)
  *
  * // Strict mode: throws an error if WebGL2 cannot be created
- * const context = canvasContext(canvas, { antialias: true, strict: true })
+ * const context = createCanvasContext(canvas, { antialias: true, strict: true })
  *
  * // Object-style call
- * const glFromObject = canvasContext({ canvas, options: { alpha: false } })
+ * const glFromObject = createCanvasContext({ canvas, options: { alpha: false } })
  * ```
  */
-export function canvasContext(input: CanvasContextInput): WebGL2RenderingContext | null
-export function canvasContext(canvas: HTMLCanvasElement, options?: CanvasContextOptions): WebGL2RenderingContext | null
-export function canvasContext(
+export function createCanvasContext(input: CanvasContextInput): WebGL2RenderingContext | null
+export function createCanvasContext(canvas: HTMLCanvasElement, options?: CanvasContextOptions): WebGL2RenderingContext | null
+export function createCanvasContext(
   input: HTMLCanvasElement | CanvasContextInput,
   legacyOptions: CanvasContextOptions = {}
 ): WebGL2RenderingContext | null {

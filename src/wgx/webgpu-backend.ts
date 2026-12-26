@@ -346,7 +346,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   let depthTexture: WebGPUTextureLike | null = null
   let depthTextureWidth = 0
   let depthTextureHeight = 0
-  let deviceState: "ready" | "lost" | "disposed" = "ready"
+  let deviceState: "ready" | "lost" | "destroyed" = "ready"
   let encodingActive = false
   let submitActive = false
   let pendingSubmits: unknown[] = []
@@ -366,7 +366,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   })
 
   const assertDeviceReady = () => {
-    if (deviceState === "disposed") throw new Error("WGX device has already been disposed.")
+    if (deviceState === "destroyed") throw new Error("WGX device has already been destroyed.")
     if (deviceState === "lost") throw new Error("WGX device has been lost and must be recreated.")
   }
 
@@ -532,7 +532,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             encoder.copyBufferToBuffer(native, 0, staging, 0, allocatedSize)
             nativeDevice.queue.submit([encoder.finish()])
             await staging.mapAsync("read-only")
-            const copy = staging.getMappedRange().slice(0, requestedSize)
+            const copy = new Uint8Array(staging.getMappedRange().slice(0, requestedSize))
             staging.unmap()
             return copy
           } finally {
@@ -1288,15 +1288,15 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       }
     },
 
-    submit(renderCallback: () => void) {
+    submit(callback: () => void) {
       assertDeviceReady()
-      if (!renderCallback) throw new Error("WGX submit callback is required.")
+      if (!callback) throw new Error("WGX submit callback is required.")
       if (submitActive) throw new Error("WGX submit calls cannot be nested.")
       if (encodingActive) throw new Error("WGX submit cannot be called inside a render or compute pass.")
 
       submitActive = true
       try {
-        const result = renderCallback()
+        const result = callback()
         if (isPromiseLike(result)) {
           throw new Error("WGX submit callback must be synchronous.")
         }
@@ -1325,9 +1325,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       assertDeviceReady()
     },
 
-    dispose() {
-      if (deviceState === "disposed") return
-      deviceState = "disposed"
+    destroy() {
+      if (deviceState === "destroyed") return
+      deviceState = "destroyed"
 
       for (const bindGroup of [...bindGroups]) bindGroup.destroy()
       for (const pipeline of [...pipelines]) pipeline.destroy()

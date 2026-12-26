@@ -239,7 +239,7 @@ export interface WGXDepthState {
 /**
  * Runtime state of a WGX device
  */
-export type WGXDeviceState = "ready" | "lost" | "disposed"
+export type WGXDeviceState = "ready" | "lost" | "destroyed"
 
 /**
  * Error categories understood by WebGPU error scopes
@@ -424,10 +424,9 @@ export interface WGXBuffer {
    * Read back the full buffer contents
    *
    * Requires the buffer to be created with `copy-src` usage. Resolves with
-   * an independent copy of the buffer data once the backend finishes any
-   * pending writes.
+   * the buffer data once the backend finishes any pending writes.
    */
-  read(): Promise<ArrayBuffer>
+  read(): Promise<Uint8Array>
 
   /**
    * Release the native buffer
@@ -1134,7 +1133,7 @@ export interface WGXDevice {
    * command-buffer concept, so passes still execute immediately and `submit`
    * only provides the same synchronous batching call shape.
    */
-  submit(renderCallback: () => void): void
+  submit(callback: () => void): void
 
   /**
    * Push an error scope for capturing backend validation errors
@@ -1157,5 +1156,5 @@ export interface WGXDevice {
   invalidateState(): void
 
   /** Release every resource owned by the device */
-  dispose(): void
+  destroy(): void
 }

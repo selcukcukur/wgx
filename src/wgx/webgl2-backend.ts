@@ -404,7 +404,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   if (!context) return null
 
   const owner = Symbol("wgx-webgl2-device")
-  let deviceState: "ready" | "lost" | "disposed" = "ready"
+  let deviceState: "ready" | "lost" | "destroyed" = "ready"
   let renderActive = false
   let resolveLost!: (info: WGXDeviceLostInfo) => void
   const lost = new Promise<WGXDeviceLostInfo>(resolve => {
@@ -424,7 +424,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   canvas.addEventListener("webglcontextlost", handleContextLost)
 
   const assertDeviceReady = () => {
-    if (deviceState === "disposed") throw new Error("WGX device has already been disposed.")
+    if (deviceState === "destroyed") throw new Error("WGX device has already been destroyed.")
     if (deviceState === "lost") throw new Error("WGX device has been lost and must be recreated.")
   }
 
@@ -926,8 +926,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
             throw new Error("WGX buffer readback requires `copy-src` usage.")
           }
           bindCopyReadBuffer(native)
-          const result = new ArrayBuffer(byteLength)
-          context.getBufferSubData(context.COPY_READ_BUFFER, 0, new Uint8Array(result))
+          const result = new Uint8Array(byteLength)
+          context.getBufferSubData(context.COPY_READ_BUFFER, 0, result)
           return result
         },
 
@@ -1668,12 +1668,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       }
     },
 
-    submit(renderCallback: () => void) {
+    submit(callback: () => void) {
       assertDeviceReady()
-      if (!renderCallback) throw new Error("WGX submit callback is required.")
+      if (!callback) throw new Error("WGX submit callback is required.")
       if (renderActive) throw new Error("WGX submit cannot be called inside a render pass.")
 
-      const result = renderCallback()
+      const result = callback()
       if (isPromiseLike(result)) {
         throw new Error("WGX submit callback must be synchronous.")
       }
@@ -1718,9 +1718,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       state.samplerUniforms.clear()
     },
 
-    dispose() {
-      if (deviceState === "disposed") return
-      deviceState = "disposed"
+    destroy() {
+      if (deviceState === "destroyed") return
+      deviceState = "destroyed"
       canvas.removeEventListener("webglcontextlost", handleContextLost)
 
       for (const bindGroup of [...bindGroups]) bindGroup.destroy()

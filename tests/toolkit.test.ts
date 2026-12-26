@@ -122,7 +122,7 @@ describe("toolkit", () => {
       attributes: [{ location: 0, size: 3, type: context.FLOAT, buffer }]
     })
 
-    toolkit.dispose()
+    toolkit.destroy()
     const deletionCounts = {
       buffers     : (context.deleteBuffer as unknown as ReturnType<typeof mock>).mock.calls.length,
       framebuffers: (context.deleteFramebuffer as unknown as ReturnType<typeof mock>).mock.calls.length,
@@ -131,7 +131,7 @@ describe("toolkit", () => {
       vertexArrays: (context.deleteVertexArray as unknown as ReturnType<typeof mock>).mock.calls.length
     }
 
-    toolkit.dispose()
+    toolkit.destroy()
     expect((context.deleteBuffer as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.buffers)
     expect((context.deleteFramebuffer as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.framebuffers)
     expect((context.deleteProgram as unknown as ReturnType<typeof mock>).mock.calls).toHaveLength(deletionCounts.programs)

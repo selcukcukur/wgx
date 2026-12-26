@@ -1,6 +1,6 @@
 import { describe, expect, it, mock, spyOn } from "bun:test"
 
-import { canvasContext, observeContext, resizeCanvas } from "@obvia/wgx"
+import { createCanvasContext, observeContext, resizeCanvas } from "@obvia/wgx"
 import { createWebGL2Mock } from "./mock-webgl2"
 
 describe("context", () => {
@@ -9,7 +9,7 @@ describe("context", () => {
     const context = createWebGL2Mock()
     canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
 
-    expect(canvasContext(canvas)).toBe(context)
+    expect(createCanvasContext(canvas)).toBe(context)
     expect(canvas.getContext).toHaveBeenCalledTimes(1)
     expect(canvas.getContext).toHaveBeenCalledWith("webgl2", {})
   })
@@ -19,7 +19,7 @@ describe("context", () => {
     const context = createWebGL2Mock()
     canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
 
-    expect(canvasContext({ canvas, options: { alpha: false } })).toBe(context)
+    expect(createCanvasContext({ canvas, options: { alpha: false } })).toBe(context)
     expect(canvas.getContext).toHaveBeenCalledWith("webgl2", { alpha: false })
   })
 
@@ -27,14 +27,14 @@ describe("context", () => {
     const canvas = document.createElement("canvas")
     canvas.getContext = mock(() => null)
 
-    expect(canvasContext(canvas)).toBeNull()
+    expect(createCanvasContext(canvas)).toBeNull()
   })
 
   it("throws when WebGL2 is unavailable in strict mode", () => {
     const canvas = document.createElement("canvas")
     canvas.getContext = mock(() => null)
 
-    expect(() => canvasContext(canvas, { strict: true })).toThrow("Failed to initialize WebGL2 context")
+    expect(() => createCanvasContext(canvas, { strict: true })).toThrow("Failed to initialize WebGL2 context")
   })
 
   it("observes loss, prevents default, restores, and unsubscribes", () => {

@@ -27,7 +27,7 @@ describe("WGX WebGL2 backend", () => {
     expect(wgx.capabilities.maxTextureSize).toBe(16384)
   })
 
-  it("creates, updates, renders, and disposes portable resources", async () => {
+  it("creates, updates, renders, and destroys portable resources", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
     canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
@@ -72,7 +72,7 @@ describe("WGX WebGL2 backend", () => {
     expect(context.createVertexArray).toHaveBeenCalledTimes(1)
     expect(context.drawArrays).toHaveBeenCalledTimes(2)
 
-    wgx.dispose()
+    wgx.destroy()
     expect(vertices.destroyed).toBe(true)
     expect(shader.destroyed).toBe(true)
     expect(pipeline.destroyed).toBe(true)
@@ -288,8 +288,8 @@ describe("WGX WebGL2 backend", () => {
     expect(wgx.state).toBe("lost")
     expect(() => wgx.createBuffer({ size: 16, usage: ["vertex"] })).toThrow("must be recreated")
 
-    wgx.dispose()
-    expect(wgx.state).toBe("disposed")
+    wgx.destroy()
+    expect(wgx.state).toBe("destroyed")
   })
 
   it("applies portable depth state and depth clears", async () => {
@@ -1095,12 +1095,12 @@ describe("WGX WebGPU backend", () => {
     expect(wgx.state).toBe("lost")
     expect(() => wgx.createBuffer({ size: 16, usage: ["vertex"] })).toThrow("must be recreated")
 
-    wgx.dispose()
+    wgx.destroy()
     expect(nativeBuffer.destroy).toHaveBeenCalledTimes(2)
     expect(nativeTexture.destroy).toHaveBeenCalledTimes(2)
     expect(nativeDepthTexture.destroy).toHaveBeenCalledTimes(3)
     expect(canvasContext.unconfigure).toHaveBeenCalledTimes(1)
-    expect(wgx.state).toBe("disposed")
+    expect(wgx.state).toBe("destroyed")
   })
 
   it("dispatches compute workgroups through portable pipelines", async () => {

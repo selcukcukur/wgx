@@ -1,5 +1,5 @@
 import { createBuffer } from "../buffer/create-buffer"
-import { canvasContext, type CanvasContextOptions } from "../context/canvas-context"
+import { createCanvasContext, type CanvasContextOptions } from "../context/canvas-context"
 import {
   createFramebuffer,
   deleteFramebuffer,
@@ -167,7 +167,7 @@ export interface WebGL2Toolkit {
   /**
    * Bind and draw a toolkit mesh
    */
-  drawMesh(mesh: MeshResource, options?: Omit<DrawOptions, "count" | "type">): void
+  drawMesh(mesh: MeshResource, options?: Partial<Omit<DrawOptions, "count" | "type">>): void
 
   /**
    * Set the viewport using drawing-buffer or explicit dimensions
@@ -187,7 +187,7 @@ export interface WebGL2Toolkit {
   /**
    * Delete every resource created by this toolkit
    */
-  dispose(): void
+  destroy(): void
 }
 
 /**
@@ -198,7 +198,7 @@ export interface WebGL2Toolkit {
  *
  * **Notes**
  * - Resource creators always use strict mode and return valid resources
- * - Every created resource is tracked and released by `dispose`
+ * - Every created resource is tracked and released by `destroy`
  * - Low-level helpers remain available for manual resource ownership
  *
  * **Usage**
@@ -217,7 +217,7 @@ export interface WebGL2Toolkit {
  *   count: indices.length,
  *   type: context.UNSIGNED_SHORT
  * })
- * toolkit.dispose()
+ * toolkit.destroy()
  * ```
  */
 export function createToolkit(context: WebGL2RenderingContext): WebGL2Toolkit {
@@ -322,10 +322,11 @@ export function createToolkit(context: WebGL2RenderingContext): WebGL2Toolkit {
       draw(context, options)
     },
 
-    drawMesh(mesh, options = { mode: context.TRIANGLES }) {
+    drawMesh(mesh, options = {}) {
       withVertexArray(context, mesh.vertexArray, () => {
         draw(context, {
           ...options,
+          mode  : options.mode ?? context.TRIANGLES,
           count : mesh.count,
           type  : mesh.indexType
         })
@@ -344,7 +345,7 @@ export function createToolkit(context: WebGL2RenderingContext): WebGL2Toolkit {
       return withVertexArray(context, vertexArray, renderCallback)
     },
 
-    dispose() {
+    destroy() {
       // Delete composite resources before their dependent textures
       for (const framebuffer of framebuffers) {
         deleteFramebuffer(context, framebuffer)
@@ -383,6 +384,6 @@ export function createToolkitFromCanvas(
   canvas: HTMLCanvasElement,
   options: CanvasContextOptions = {}
 ): WebGL2Toolkit | null {
-  const context = canvasContext(canvas, options)
+  const context = createCanvasContext(canvas, options)
   return context ? createToolkit(context) : null
 }
