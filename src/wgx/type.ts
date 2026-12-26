@@ -11,7 +11,7 @@ export type WGXBackendPreference = "auto" | WGXBackend
 /**
  * Portable buffer usage flags understood by both WGX backends
  */
-export type WGXBufferUsage = "vertex" | "index" | "uniform" | "copy-src" | "copy-dst"
+export type WGXBufferUsage = "vertex" | "index" | "uniform" | "storage" | "copy-src" | "copy-dst"
 
 /**
  * Upload hint used by the WebGL2 backend
@@ -261,6 +261,13 @@ export interface WGXCapabilities {
    * Required byte alignment for uniform-buffer binding offsets
    */
   readonly uniformBufferOffsetAlignment: number
+
+  /**
+   * Required byte alignment for storage-buffer binding offsets
+   *
+   * Backends without compute support report `0`.
+   */
+  readonly storageBufferOffsetAlignment: number
 }
 
 /**
@@ -520,6 +527,58 @@ export interface WGXRenderPipeline {
 }
 
 /**
+ * Configuration options for creating a portable compute pipeline
+ */
+export interface WGXComputePipelineOptions {
+  /** Shader resource used by the pipeline */
+  shader: WGXShader
+
+  /**
+   * WGSL compute entry point
+   *
+   * @default computeMain
+   */
+  entryPoint?: string
+}
+
+/**
+ * Portable compute pipeline owned by one WGX device
+ */
+export interface WGXComputePipeline {
+  /** Backend that created the resource */
+  readonly backend: WGXBackend
+
+  /** Native backend pipeline */
+  readonly native: unknown
+
+  /** Whether the resource has already been destroyed */
+  readonly destroyed: boolean
+
+  /** Release resources owned by the pipeline */
+  destroy(): void
+}
+
+/**
+ * Portable compute-pass commands
+ */
+export interface WGXComputePass {
+  /** Set the active compute pipeline */
+  setPipeline(pipeline: WGXComputePipeline): void
+
+  /** Bind shader resources for the active compute pipeline */
+  setBindGroup(index: number, bindGroup: WGXBindGroup): void
+
+  /**
+   * Dispatch compute workgroups
+   *
+   * @param x - Workgroups along the X dimension
+   * @param y - Workgroups along the Y dimension (default: 1)
+   * @param z - Workgroups along the Z dimension (default: 1)
+   */
+  dispatchWorkgroups(x: number, y?: number, z?: number): void
+}
+
+/**
  * Portable texture formats supported by the initial WGX texture layer
  */
 export type WGXTextureFormat = "rgba8unorm"
@@ -747,8 +806,8 @@ export type WGXBindGroupEntry = WGXBufferBindingEntry | WGXTextureBindingEntry |
  * Configuration options for creating a portable bind group
  */
 export interface WGXBindGroupOptions {
-  /** Render pipeline whose binding layout is used */
-  pipeline: WGXRenderPipeline
+  /** Render or compute pipeline whose binding layout is used */
+  pipeline: WGXRenderPipeline | WGXComputePipeline
 
   /** Bind-group index used by the shader */
   index: number
@@ -870,6 +929,12 @@ export interface WGXDevice {
 
   /** Create and track a portable shader-resource bind group */
   createBindGroup(options: WGXBindGroupOptions): WGXBindGroup
+
+  /** Create and track a portable compute pipeline */
+  createComputePipeline(options: WGXComputePipelineOptions): WGXComputePipeline
+
+  /** Encode and submit one compute pass */
+  compute(renderCallback: (pass: WGXComputePass) => void): void
 
   /** Encode and submit one canvas or texture render pass */
   render(options: WGXRenderOptions, renderCallback: (pass: WGXRenderPass) => void): void

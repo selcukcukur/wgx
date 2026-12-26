@@ -4,6 +4,7 @@ import {
   validateBufferOptions,
   validateBufferWrite,
   validateColorTargetState,
+  validateComputeWorkgroups,
   validateDepthState,
   validateDrawCounts,
   validateIndexedDrawRange,
@@ -31,6 +32,9 @@ import type {
   WGXBufferOptions,
   WGXCapabilities,
   WGXColorWrite,
+  WGXComputePass,
+  WGXComputePipeline,
+  WGXComputePipelineOptions,
   WGXDevice,
   WGXDeviceLostInfo,
   WGXIndexFormat,
@@ -66,6 +70,10 @@ interface WebGPURenderPipelineLike {
   getBindGroupLayout(index: number): WebGPUBindGroupLayoutLike
 }
 
+interface WebGPUComputePipelineLike {
+  getBindGroupLayout(index: number): WebGPUBindGroupLayoutLike
+}
+
 interface WebGPURenderPassLike {
   setPipeline(pipeline: WebGPURenderPipelineLike): void
   setVertexBuffer(slot: number, buffer: WebGPUBufferLike, offset?: number): void
@@ -79,8 +87,16 @@ interface WebGPURenderPassLike {
   end(): void
 }
 
+interface WebGPUComputePassLike {
+  setPipeline(pipeline: WebGPUComputePipelineLike): void
+  setBindGroup(index: number, bindGroup: WebGPUBindGroupLike): void
+  dispatchWorkgroups(x: number, y?: number, z?: number): void
+  end(): void
+}
+
 interface WebGPUCommandEncoderLike {
   beginRenderPass(descriptor: unknown): WebGPURenderPassLike
+  beginComputePass(descriptor?: unknown): WebGPUComputePassLike
   finish(): unknown
 }
 
@@ -97,11 +113,13 @@ interface WebGPUDeviceLike {
     readonly maxTextureDimension2D?: number
     readonly maxColorAttachments?: number
     readonly minUniformBufferOffsetAlignment?: number
+    readonly minStorageBufferOffsetAlignment?: number
   }
   readonly queue: WebGPUQueueLike
   createBuffer(descriptor: unknown): WebGPUBufferLike
   createShaderModule(descriptor: unknown): WebGPUShaderModuleLike
   createRenderPipeline(descriptor: unknown): WebGPURenderPipelineLike
+  createComputePipeline(descriptor: unknown): WebGPUComputePipelineLike
   createTexture(descriptor: unknown): WebGPUTextureLike
   createSampler(descriptor: unknown): WebGPUSamplerLike
   createBindGroup(descriptor: unknown): WebGPUBindGroupLike
@@ -139,6 +157,12 @@ interface WebGPUPipelineResource extends WGXRenderPipeline {
   readonly options: WGXRenderPipelineOptions
 }
 
+interface WebGPUComputePipelineResource extends WGXComputePipeline {
+  readonly owner: symbol
+  readonly native: WebGPUComputePipelineLike
+  readonly options: WGXComputePipelineOptions
+}
+
 interface WebGPUTextureResource extends WGXTexture {
   readonly owner: symbol
   readonly native: WebGPUTextureLike
@@ -151,7 +175,7 @@ interface WebGPUSamplerResource extends WGXSampler {
 
 interface WebGPUBindGroupResource extends WGXBindGroup {
   readonly owner: symbol
-  readonly pipeline: WebGPUPipelineResource
+  readonly pipeline: WebGPUPipelineResource | WebGPUComputePipelineResource
   readonly native: WebGPUBindGroupLike
   readonly resources: readonly (WebGPUBufferResource | WebGPUTextureResource | WebGPUSamplerResource)[]
 }
@@ -167,7 +191,8 @@ const bufferUsageFlags = {
   copyDst : 0x0008,
   index   : 0x0010,
   vertex  : 0x0020,
-  uniform : 0x0040
+  uniform : 0x0040,
+  storage : 0x0080
 } as const
 
 const colorWriteFlags = {
@@ -185,6 +210,7 @@ function resolveBufferUsage(usage: WGXBufferOptions["usage"]): number {
   if (usage.includes("index")) flags |= bufferUsageFlags.index
   if (usage.includes("vertex")) flags |= bufferUsageFlags.vertex
   if (usage.includes("uniform")) flags |= bufferUsageFlags.uniform
+  if (usage.includes("storage")) flags |= bufferUsageFlags.storage
 
   // Initial uploads and later writes both require COPY_DST.
   return flags | bufferUsageFlags.copyDst
@@ -254,6 +280,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   const buffers = new Set<WebGPUBufferResource>()
   const shaders = new Set<WebGPUShaderResource>()
   const pipelines = new Set<WebGPUPipelineResource>()
+  const computePipelines = new Set<WebGPUComputePipelineResource>()
   const textures = new Set<WebGPUTextureResource>()
   const samplers = new Set<WebGPUSamplerResource>()
   const bindGroups = new Set<WebGPUBindGroupResource>()
@@ -261,7 +288,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   let depthTextureWidth = 0
   let depthTextureHeight = 0
   let deviceState: "ready" | "lost" | "disposed" = "ready"
-  let renderActive = false
+  let encodingActive = false
   let resolveLost!: (info: WGXDeviceLostInfo) => void
   const lost = new Promise<WGXDeviceLostInfo>(resolve => {
     resolveLost = resolve
@@ -305,7 +332,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     timestampQuery               : nativeDevice.features.has("timestamp-query"),
     maxTextureSize               : Number(nativeDevice.limits.maxTextureDimension2D) || 0,
     maxColorAttachments          : Number(nativeDevice.limits.maxColorAttachments) || 0,
-    uniformBufferOffsetAlignment : Number(nativeDevice.limits.minUniformBufferOffsetAlignment) || 1
+    uniformBufferOffsetAlignment : Number(nativeDevice.limits.minUniformBufferOffsetAlignment) || 1,
+    storageBufferOffsetAlignment : Number(nativeDevice.limits.minStorageBufferOffsetAlignment) || 1
   }
 
   const assertBuffer = (buffer: WGXBuffer): WebGPUBufferResource => {
@@ -332,6 +360,26 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       throw new Error("WGX render pipeline belongs to a different device or backend.")
     }
     if (resource.destroyed) throw new Error("WGX render pipeline has already been destroyed.")
+    return resource
+  }
+
+  const assertComputePipeline = (pipeline: WGXComputePipeline): WebGPUComputePipelineResource => {
+    const resource = pipeline as WebGPUComputePipelineResource
+    if (resource.owner !== owner || resource.backend !== "webgpu") {
+      throw new Error("WGX compute pipeline belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX compute pipeline has already been destroyed.")
+    return resource
+  }
+
+  const assertBindablePipeline = (
+    pipeline: WGXRenderPipeline | WGXComputePipeline
+  ): WebGPUPipelineResource | WebGPUComputePipelineResource => {
+    const resource = pipeline as WebGPUPipelineResource | WebGPUComputePipelineResource
+    if (resource.owner !== owner || resource.backend !== "webgpu") {
+      throw new Error("WGX pipeline belongs to a different device or backend.")
+    }
+    if (resource.destroyed) throw new Error("WGX pipeline has already been destroyed.")
     return resource
   }
 
@@ -516,6 +564,42 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       return resource
     },
 
+    createComputePipeline(pipelineOptions: WGXComputePipelineOptions) {
+      assertDeviceReady()
+      const shader = assertShader(pipelineOptions.shader)
+      const native = nativeDevice.createComputePipeline({
+        layout     : "auto",
+        compute    : {
+          module     : shader.native,
+          entryPoint : pipelineOptions.entryPoint ?? "computeMain"
+        }
+      })
+
+      let destroyed = false
+      const resource: WebGPUComputePipelineResource = {
+        owner,
+        backend: "webgpu",
+        native,
+        options: pipelineOptions,
+
+        get destroyed() {
+          return destroyed
+        },
+
+        destroy() {
+          if (destroyed) return
+          destroyed = true
+          for (const bindGroup of [...bindGroups]) {
+            if (bindGroup.pipeline === resource) bindGroup.destroy()
+          }
+          computePipelines.delete(resource)
+        }
+      }
+
+      computePipelines.add(resource)
+      return resource
+    },
+
     createTexture(textureOptions: WGXTextureOptions) {
       assertDeviceReady()
       const {
@@ -618,7 +702,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
 
     createBindGroup(bindGroupOptions: WGXBindGroupOptions) {
       assertDeviceReady()
-      const pipeline = assertPipeline(bindGroupOptions.pipeline)
+      const pipeline = assertBindablePipeline(bindGroupOptions.pipeline)
       validateBindingIndex(bindGroupOptions.index, "bind-group index")
 
       const usedBindings = new Set<number>()
@@ -634,8 +718,10 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
 
         if ("buffer" in entry) {
           const buffer = assertBuffer(entry.buffer)
-          if (!buffer.usage.includes("uniform")) {
-            throw new Error("WGX bind-group buffer was not created with `uniform` usage.")
+          const isUniform = buffer.usage.includes("uniform")
+          const isStorage = buffer.usage.includes("storage")
+          if (!isUniform && !isStorage) {
+            throw new Error("WGX bind-group buffer was not created with `uniform` or `storage` usage.")
           }
 
           const offset = entry.offset ?? 0
@@ -644,7 +730,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             buffer.size,
             offset,
             size,
-            capabilities.uniformBufferOffsetAlignment
+            isUniform
+              ? capabilities.uniformBufferOffsetAlignment
+              : capabilities.storageBufferOffsetAlignment
           )
 
           entries.push({ binding: entry.binding, resource: { buffer: buffer.native, offset, size } })
@@ -695,6 +783,69 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       return resource
     },
 
+    compute(renderCallback: (pass: WGXComputePass) => void) {
+      assertDeviceReady()
+      if (!renderCallback) throw new Error("WGX compute callback is required.")
+      if (encodingActive) throw new Error("WGX compute passes cannot be nested inside another pass.")
+
+      const commandEncoder = nativeDevice.createCommandEncoder()
+      const nativePass = commandEncoder.beginComputePass({})
+
+      let pipeline: WebGPUComputePipelineResource | null = null
+      let passActive = true
+
+      const assertPassActive = () => {
+        if (!passActive) throw new Error("WGX compute pass is no longer active.")
+        assertDeviceReady()
+      }
+
+      const pass: WGXComputePass = {
+        setPipeline(value) {
+          assertPassActive()
+          pipeline = assertComputePipeline(value)
+          nativePass.setPipeline(pipeline.native)
+        },
+
+        setBindGroup(index, value) {
+          assertPassActive()
+          validateBindingIndex(index, "bind-group index")
+          if (!pipeline) throw new Error("WGX compute pipeline must be set before binding shader resources.")
+          const bindGroup = assertBindGroup(value)
+          if (bindGroup.index !== index) {
+            throw new Error("WGX bind group was created for a different bind-group index.")
+          }
+          if (bindGroup.pipeline !== pipeline) {
+            throw new Error("WGX bind group belongs to a different compute pipeline.")
+          }
+          for (const resource of bindGroup.resources) {
+            if (resource.destroyed) throw new Error("WGX bind group references a destroyed resource.")
+          }
+          nativePass.setBindGroup(index, bindGroup.native)
+        },
+
+        dispatchWorkgroups(x, y = 1, z = 1) {
+          assertPassActive()
+          if (!pipeline) throw new Error("WGX compute pipeline must be set before dispatching workgroups.")
+          validateComputeWorkgroups(x, y, z)
+          nativePass.dispatchWorkgroups(x, y, z)
+        }
+      }
+
+      encodingActive = true
+      try {
+        const result = renderCallback(pass)
+        if (isPromiseLike(result)) {
+          throw new Error("WGX compute callback must be synchronous.")
+        }
+      } finally {
+        passActive = false
+        encodingActive = false
+        nativePass.end()
+      }
+
+      nativeDevice.queue.submit([commandEncoder.finish()])
+    },
+
     render(
       input: WGXRenderOptions | ((pass: WGXRenderPass) => void),
       callback?: (pass: WGXRenderPass) => void
@@ -703,7 +854,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       const renderOptions = typeof input === "function" ? {} : input
       const renderCallback = typeof input === "function" ? input : callback
       if (!renderCallback) throw new Error("WGX render callback is required.")
-      if (renderActive) throw new Error("WGX render passes cannot be nested on the same device.")
+      if (encodingActive) throw new Error("WGX render passes cannot be nested on the same device.")
 
       const renderTarget = renderOptions.target ? assertTexture(renderOptions.target) : null
       if (renderTarget && !renderTarget.usage.includes("render-attachment")) {
@@ -863,7 +1014,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         }
       }
 
-      renderActive = true
+      encodingActive = true
       try {
         const result = renderCallback(pass)
         if (isPromiseLike(result)) {
@@ -871,7 +1022,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         }
       } finally {
         passActive = false
-        renderActive = false
+        encodingActive = false
         nativePass.end()
       }
 
@@ -888,6 +1039,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
 
       for (const bindGroup of [...bindGroups]) bindGroup.destroy()
       for (const pipeline of [...pipelines]) pipeline.destroy()
+      for (const computePipeline of [...computePipelines]) computePipeline.destroy()
       for (const sampler of [...samplers]) sampler.destroy()
       for (const texture of [...textures]) texture.destroy()
       for (const shader of [...shaders]) shader.destroy()

@@ -32,7 +32,7 @@ export function getVertexFormatByteSize(format: WGXVertexFormat): number {
   return components * 4
 }
 
-const bufferUsages = new Set<WGXBufferUsage>(["vertex", "index", "uniform", "copy-src", "copy-dst"])
+const bufferUsages = new Set<WGXBufferUsage>(["vertex", "index", "uniform", "storage", "copy-src", "copy-dst"])
 
 /** Validate portable buffer creation options before touching a backend API. */
 export function validateBufferOptions(
@@ -497,6 +497,19 @@ export function validateRenderOptions(width: number, height: number, options: WG
     if (x + scissorWidth > width || y + scissorHeight > height) {
       throw new Error("WGX scissor rectangle exceeds the active render target.")
     }
+  }
+}
+
+/** Validate compute dispatch dimensions shared by compute-capable backends. */
+export function validateComputeWorkgroups(x: number, y: number, z: number): void {
+  if (!Number.isInteger(x) || x <= 0) {
+    throw new Error("WGX dispatch X dimension must be a positive integer.")
+  }
+  if (!Number.isInteger(y) || y <= 0) {
+    throw new Error("WGX dispatch Y dimension must be a positive integer.")
+  }
+  if (!Number.isInteger(z) || z <= 0) {
+    throw new Error("WGX dispatch Z dimension must be a positive integer.")
   }
 }
 

@@ -38,6 +38,9 @@ import type {
   WGXBufferOptions,
   WGXCapabilities,
   WGXCompareFunction,
+  WGXComputePass,
+  WGXComputePipeline,
+  WGXComputePipelineOptions,
   WGXDevice,
   WGXDeviceLostInfo,
   WGXIndexFormat,
@@ -385,7 +388,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     timestampQuery               : typeof context.getExtension === "function" && Boolean(context.getExtension("EXT_disjoint_timer_query_webgl2")),
     maxTextureSize               : Number(maxTextureSize) || 0,
     maxColorAttachments          : Number(maxColorAttachments) || 0,
-    uniformBufferOffsetAlignment : Number(uniformBufferOffsetAlignment) || 1
+    uniformBufferOffsetAlignment : Number(uniformBufferOffsetAlignment) || 1,
+    storageBufferOffsetAlignment : 0
   }
 
   // Keep ownership checks centralized so resources cannot cross WGX devices.
@@ -407,12 +411,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     return resource
   }
 
-  const assertPipeline = (pipeline: WGXRenderPipeline): WebGL2PipelineResource => {
+  const assertPipeline = (pipeline: WGXRenderPipeline | WGXComputePipeline): WebGL2PipelineResource => {
     const resource = pipeline as WebGL2PipelineResource
     if (resource.owner !== owner || resource.backend !== "webgl2") {
-      throw new Error("WGX render pipeline belongs to a different device or backend.")
+      throw new Error("WGX pipeline belongs to a different device or backend.")
     }
-    if (resource.destroyed) throw new Error("WGX render pipeline has already been destroyed.")
+    if (resource.destroyed) throw new Error("WGX pipeline has already been destroyed.")
     return resource
   }
 
@@ -751,6 +755,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       assertDeviceReady()
       const { data, size, usage, hint = "static" } = bufferOptions
       const byteLength = validateBufferOptions(data, size, usage)
+      if (usage.includes("storage")) {
+        throw new Error("WGX WebGL2 backend does not support storage buffers.")
+      }
       const native = context.createBuffer()
       if (!native) throw new Error("Failed to create WebGL2 buffer.")
 
@@ -1153,6 +1160,16 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
       bindGroups.add(resource)
       return resource
+    },
+
+    createComputePipeline(_pipelineOptions: WGXComputePipelineOptions): WGXComputePipeline {
+      assertDeviceReady()
+      throw new Error("WGX WebGL2 backend does not support compute pipelines.")
+    },
+
+    compute(_renderCallback: (pass: WGXComputePass) => void): void {
+      assertDeviceReady()
+      throw new Error("WGX WebGL2 backend does not support compute passes.")
     },
 
     render(
