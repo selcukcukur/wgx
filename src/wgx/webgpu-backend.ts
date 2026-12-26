@@ -17,10 +17,12 @@ import {
   validateStripIndexFormat,
   validateTextureData,
   validateTextureDescriptor,
+  validateTextureMipLevelCount,
   validateTextureSize,
   validateTextureWrite,
   validateUniformBufferRange,
   getTextureFormatBytesPerPixel,
+  getTextureMipLevelSize,
   validateVertexBufferBindings,
   validateVertexBufferLayouts,
   validateVertexBufferOffset
@@ -63,7 +65,7 @@ interface WebGPUBufferLike {
 interface WebGPUShaderModuleLike {}
 
 interface WebGPUTextureLike {
-  createView(): unknown
+  createView(descriptor?: unknown): unknown
   destroy(): void
 }
 
@@ -651,6 +653,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         height,
         format: textureFormat = "rgba8unorm",
         usage = ["texture-binding"],
+        mipLevelCount = 1,
         data
       } = textureOptions
 
@@ -659,12 +662,14 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         throw new Error("WGX texture dimensions exceed the selected backend limit.")
       }
       validateTextureDescriptor(textureFormat, usage)
+      validateTextureMipLevelCount(mipLevelCount, width, height)
       if (data) validateTextureData(data, width, height, textureFormat)
 
       const native = nativeDevice.createTexture({
-        size: { width, height, depthOrArrayLayers: 1 },
-        format: textureFormat,
-        usage: resolveTextureUsage(usage)
+        size         : { width, height, depthOrArrayLayers: 1 },
+        mipLevelCount,
+        format       : textureFormat,
+        usage        : resolveTextureUsage(usage)
       })
       if (data) {
         nativeDevice.queue.writeTexture(
@@ -684,6 +689,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         height,
         format: textureFormat,
         usage: [...usage],
+        mipLevelCount,
 
         get destroyed() {
           return destroyed
@@ -692,26 +698,33 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         write(source, writeOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
-          const region = validateTextureWrite(width, height, source, writeOptions, textureFormat)
+          const region = validateTextureWrite(width, height, source, writeOptions, textureFormat, mipLevelCount)
+          const levelSize = getTextureMipLevelSize(width, height, region.mipLevel)
           nativeDevice.queue.writeTexture(
-            { texture: native, origin: { x: region.x, y: region.y, z: 0 } },
+            { texture: native, mipLevel: region.mipLevel, origin: { x: region.x, y: region.y, z: 0 } },
             source,
             { bytesPerRow: region.width * getTextureFormatBytesPerPixel(textureFormat) },
             { width: region.width, height: region.height, depthOrArrayLayers: 1 }
           )
         },
 
-        async read() {
+        async read(readOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
           if (!usage.includes("copy-src")) {
             throw new Error("WGX texture readback requires `copy-src` usage.")
           }
 
+          const mipLevel = readOptions.mipLevel ?? 0
+          if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= mipLevelCount) {
+            throw new Error("WGX texture read mip level is outside the allocated mip range.")
+          }
+
+          const levelSize = getTextureMipLevelSize(width, height, mipLevel)
           const bytesPerPixel = getTextureFormatBytesPerPixel(textureFormat)
-          const tightRowBytes = width * bytesPerPixel
+          const tightRowBytes = levelSize.width * bytesPerPixel
           const bytesPerRow = Math.ceil(tightRowBytes / 256) * 256
-          const stagingSize = bytesPerRow * height
+          const stagingSize = bytesPerRow * levelSize.height
           const staging = nativeDevice.createBuffer({
             size : stagingSize,
             usage: bufferUsageFlags.mapRead | bufferUsageFlags.copyDst
@@ -719,15 +732,15 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           try {
             const encoder = nativeDevice.createCommandEncoder()
             encoder.copyTextureToBuffer(
-              { texture: native },
-              { buffer: staging, bytesPerRow, rowsPerImage: height },
-              { width, height, depthOrArrayLayers: 1 }
+              { texture: native, mipLevel },
+              { buffer: staging, bytesPerRow, rowsPerImage: levelSize.height },
+              { width: levelSize.width, height: levelSize.height, depthOrArrayLayers: 1 }
             )
             nativeDevice.queue.submit([encoder.finish()])
             await staging.mapAsync("read-only")
             const mapped = new Uint8Array(staging.getMappedRange())
-            const result = new Uint8Array(tightRowBytes * height)
-            for (let y = 0; y < height; y++) {
+            const result = new Uint8Array(tightRowBytes * levelSize.height)
+            for (let y = 0; y < levelSize.height; y++) {
               result.set(mapped.subarray(y * bytesPerRow, y * bytesPerRow + tightRowBytes), y * tightRowBytes)
             }
             staging.unmap()
@@ -755,6 +768,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       const native = nativeDevice.createSampler({
         magFilter    : samplerOptions.magFilter ?? "linear",
         minFilter    : samplerOptions.minFilter ?? "linear",
+        mipmapFilter : samplerOptions.mipmapFilter ?? "nearest",
         addressModeU : samplerOptions.addressModeU ?? "clamp-to-edge",
         addressModeV : samplerOptions.addressModeV ?? "clamp-to-edge"
       })
@@ -831,7 +845,12 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           if (!texture.usage.includes("texture-binding") && !texture.usage.includes("storage-binding")) {
             throw new Error("WGX bind-group texture was not created with `texture-binding` or `storage-binding` usage.")
           }
-          entries.push({ binding: entry.binding, resource: texture.native.createView() })
+          entries.push({
+            binding : entry.binding,
+            resource: texture.usage.includes("storage-binding")
+              ? texture.native.createView({ baseMipLevel: 0, mipLevelCount: 1, format: texture.format })
+              : texture.native.createView()
+          })
           resources.push(texture)
           continue
         }

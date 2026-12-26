@@ -680,6 +680,17 @@ export interface WGXTextureOptions {
    */
   usage?: readonly WGXTextureUsage[]
 
+  /**
+   * Number of mip levels allocated for the texture
+   *
+   * Each level halves the previous level's dimensions (clamped to one pixel).
+   * Level zero is fully populated by `data`; higher levels are uploaded
+   * through `write` with an explicit `mipLevel`, or generated on the GPU.
+   *
+   * @default 1
+   */
+  mipLevelCount?: number
+
   /** Optional initial pixel data in the declared format */
   data?: WGXTextureData
 }
@@ -699,6 +710,13 @@ export interface WGXTextureWriteOptions {
 
   /** Updated region height */
   height?: number
+
+  /**
+   * Mip level receiving the update
+   *
+   * @default 0
+   */
+  mipLevel?: number
 }
 
 /**
@@ -720,6 +738,9 @@ export interface WGXTexture {
   /** Declared usage flags */
   readonly usage: readonly WGXTextureUsage[]
 
+  /** Number of allocated mip levels */
+  readonly mipLevelCount: number
+
   /** Native backend resource */
   readonly native: unknown
 
@@ -730,13 +751,15 @@ export interface WGXTexture {
   write(data: WGXTextureData, options?: WGXTextureWriteOptions): void
 
   /**
-   * Read back the full texture contents
+   * Read back texture contents
    *
    * Requires the texture to be created with `copy-src` usage. Resolves with
    * tightly packed pixel data in the declared format once pending writes
    * have completed.
+   *
+   * @param options.mipLevel - Mip level to read back (default: 0)
    */
-  read(): Promise<Uint8Array>
+  read(options?: { mipLevel?: number }): Promise<Uint8Array>
 
   /** Release the native texture */
   destroy(): void
@@ -759,6 +782,15 @@ export interface WGXSamplerOptions {
    * @default linear
    */
   minFilter?: WGXFilterMode
+
+  /**
+   * Mipmap filtering mode applied between minification levels
+   *
+   * Only relevant for textures created with more than one mip level.
+   *
+   * @default nearest
+   */
+  mipmapFilter?: WGXFilterMode
 
   /**
    * Horizontal address mode

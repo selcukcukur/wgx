@@ -666,6 +666,53 @@ describe("WGX WebGL2 backend", () => {
       usage: ["storage-binding"]
     })).toThrow("storage textures")
   })
+
+  it("allocates and updates mip levels on WebGL2", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const texture = wgx.createTexture({
+      width: 4,
+      height: 4,
+      format: "r8unorm",
+      usage: ["texture-binding", "copy-src"],
+      mipLevelCount: 3,
+      data: new Uint8Array(16)
+    })
+    expect(texture.mipLevelCount).toBe(3)
+    expect(context.texImage2D).toHaveBeenCalledWith(
+      context.TEXTURE_2D, 0, context.R8, 4, 4, 0,
+      context.RED, context.UNSIGNED_BYTE, expect.any(Uint8Array)
+    )
+    expect(context.texImage2D).toHaveBeenCalledWith(
+      context.TEXTURE_2D, 1, context.R8, 2, 2, 0,
+      context.RED, context.UNSIGNED_BYTE, null
+    )
+    expect(context.texImage2D).toHaveBeenCalledWith(
+      context.TEXTURE_2D, 2, context.R8, 1, 1, 0,
+      context.RED, context.UNSIGNED_BYTE, null
+    )
+
+    texture.write(new Uint8Array(4), { mipLevel: 1 })
+    expect(context.texSubImage2D).toHaveBeenCalledWith(
+      context.TEXTURE_2D, 1, 0, 0, 2, 2,
+      context.RED, context.UNSIGNED_BYTE, expect.any(Uint8Array)
+    )
+    expect(() => texture.write(new Uint8Array(4), { mipLevel: 3 })).toThrow("outside the allocated mip range")
+    expect(() => wgx.createTexture({ width: 4, height: 4, mipLevelCount: 0 })).toThrow("positive integer")
+    expect(() => wgx.createTexture({ width: 4, height: 4, mipLevelCount: 4 })).toThrow("exceeds")
+
+    wgx.createSampler({ minFilter: "linear", mipmapFilter: "linear" })
+    expect(context.samplerParameteri).toHaveBeenCalledWith(
+      expect.anything(), context.TEXTURE_MIN_FILTER, context.LINEAR_MIPMAP_LINEAR
+    )
+    wgx.createSampler({ minFilter: "nearest", mipmapFilter: "nearest" })
+    expect(context.samplerParameteri).toHaveBeenCalledWith(
+      expect.anything(), context.TEXTURE_MIN_FILTER, context.NEAREST_MIPMAP_NEAREST
+    )
+  })
 })
 
 describe("WGX WebGPU backend", () => {
@@ -1002,7 +1049,7 @@ describe("WGX WebGPU backend", () => {
       queue,
       createTexture        : mock(() => ({ createView: mock(() => ({ kind: "view" })), destroy: mock() })),
       pushErrorScope       : mock(),
-      popErrorScope        : mock(async () => ({ message: "validation failed" })),
+      popErrorScope        : mock(async (): Promise<{ message: string } | null> => ({ message: "validation failed" })),
       createCommandEncoder: mock(() => {
         const id = ++encoderCount
         return {
@@ -1064,7 +1111,7 @@ describe("WGX WebGPU backend", () => {
     wgx.pushErrorScope("out-of-memory")
     expect(nativeDevice.pushErrorScope).toHaveBeenCalledWith("out-of-memory")
     await expect(wgx.popErrorScope()).resolves.toEqual({ message: "validation failed" })
-    nativeDevice.popErrorScope = mock(async () => null)
+    nativeDevice.popErrorScope = mock(async (): Promise<{ message: string } | null> => null)
     await expect(wgx.popErrorScope()).resolves.toBeNull()
   })
 
@@ -1121,7 +1168,7 @@ describe("WGX WebGPU backend", () => {
 
     r8.write(new Uint8Array(2), { x: 1, y: 0, width: 2, height: 1 })
     expect(queue.writeTexture).toHaveBeenLastCalledWith(
-      { texture: nativeTexture, origin: { x: 1, y: 0, z: 0 } },
+      { texture: nativeTexture, mipLevel: 0, origin: { x: 1, y: 0, z: 0 } },
       expect.any(Uint8Array),
       { bytesPerRow: 2 },
       { width: 2, height: 1, depthOrArrayLayers: 1 }
@@ -1262,7 +1309,7 @@ describe("WGX WebGPU backend", () => {
     expect(result.byteLength).toBe(8)
     expect(Array.from(result)).toEqual([0, 1, 2, 3, 0, 1, 2, 3])
     expect(encoder.copyTextureToBuffer).toHaveBeenCalledWith(
-      { texture: nativeTexture },
+      { texture: nativeTexture, mipLevel: 0 },
       { buffer: stagingBuffer, bytesPerRow: 256, rowsPerImage: 2 },
       { width: 4, height: 2, depthOrArrayLayers: 1 }
     )
@@ -1271,6 +1318,86 @@ describe("WGX WebGPU backend", () => {
 
     const sampled = wgx.createTexture({ width: 1, height: 1 })
     await expect(sampled.read()).rejects.toThrow("copy-src")
+  })
+
+  it("supports mip levels on WebGPU textures", async () => {
+    const nativeTexture = { createView: mock(() => ({ kind: "view" })), destroy: mock() }
+    const stagingBuffer = {
+      mapAsync: mock(async () => {}),
+      getMappedRange: mock(() => new Uint8Array(256).fill(7).buffer),
+      unmap: mock(),
+      destroy: mock()
+    }
+    const encoder = {
+      copyBufferToBuffer: mock(),
+      copyTextureToBuffer: mock(),
+      finish: mock(() => ({ kind: "command-buffer" }))
+    }
+    const queue = { writeBuffer: mock(), writeTexture: mock(), submit: mock() }
+    const nativeDevice = {
+      features: { has: mock(() => false) },
+      limits  : {
+        maxTextureDimension2D: 8192,
+        maxColorAttachments: 8,
+        minUniformBufferOffsetAlignment: 256,
+        minStorageBufferOffsetAlignment: 256
+      },
+      queue,
+      createBuffer         : mock(() => stagingBuffer),
+      createTexture        : mock(() => nativeTexture),
+      createSampler        : mock(() => ({ kind: "sampler" })),
+      createCommandEncoder : mock(() => encoder)
+    }
+    const gpu = {
+      requestAdapter: mock(async () => ({ requestDevice: mock(async () => nativeDevice) })),
+      getPreferredCanvasFormat: mock(() => "bgra8unorm")
+    }
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu })
+
+    const canvasContext = {
+      configure       : mock(),
+      unconfigure     : mock(),
+      getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
+    }
+    const canvas = document.createElement("canvas")
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as unknown as typeof canvas.getContext
+
+    const wgx = await createWGX({ canvas, backend: "webgpu" })
+    const texture = wgx.createTexture({
+      width: 4,
+      height: 4,
+      format: "r8unorm",
+      usage: ["texture-binding", "copy-src"],
+      mipLevelCount: 3,
+      data: new Uint8Array(16)
+    })
+    expect(texture.mipLevelCount).toBe(3)
+    expect(nativeDevice.createTexture).toHaveBeenCalledWith(expect.objectContaining({ mipLevelCount: 3 }))
+
+    texture.write(new Uint8Array(4), { mipLevel: 1 })
+    expect(queue.writeTexture).toHaveBeenLastCalledWith(
+      { texture: nativeTexture, mipLevel: 1, origin: { x: 0, y: 0, z: 0 } },
+      expect.any(Uint8Array),
+      { bytesPerRow: 2 },
+      { width: 2, height: 2, depthOrArrayLayers: 1 }
+    )
+
+    const level1 = await texture.read({ mipLevel: 1 })
+    expect(level1.byteLength).toBe(4)
+    expect(encoder.copyTextureToBuffer).toHaveBeenLastCalledWith(
+      { texture: nativeTexture, mipLevel: 1 },
+      { buffer: stagingBuffer, bytesPerRow: 256, rowsPerImage: 2 },
+      { width: 2, height: 2, depthOrArrayLayers: 1 }
+    )
+
+    expect(() => texture.write(new Uint8Array(1), { mipLevel: 3 })).toThrow("outside the allocated mip range")
+    await expect(texture.read({ mipLevel: 9 })).rejects.toThrow("outside the allocated mip range")
+
+    wgx.createSampler({ minFilter: "linear", mipmapFilter: "linear" })
+    expect(nativeDevice.createSampler).toHaveBeenCalledWith(expect.objectContaining({
+      minFilter: "linear",
+      mipmapFilter: "linear"
+    }))
   })
 
   it("creates storage textures for compute bind groups on WebGPU", async () => {

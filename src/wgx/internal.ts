@@ -203,6 +203,37 @@ export function validateTextureDescriptor(format: WGXTextureFormat, usage: reado
   }
 }
 
+/** Maximum number of mip levels supported by a texture of the given size. */
+export function getTextureMaxMipLevelCount(width: number, height: number): number {
+  return Math.floor(Math.log2(Math.max(width, height))) + 1
+}
+
+/** Pixel dimensions of one mip level. */
+export function getTextureMipLevelSize(
+  width: number,
+  height: number,
+  level: number
+): { width: number; height: number } {
+  return {
+    width : Math.max(1, Math.floor(width / 2 ** level)),
+    height: Math.max(1, Math.floor(height / 2 ** level))
+  }
+}
+
+/** Validate a portable mip-level count against the texture dimensions. */
+export function validateTextureMipLevelCount(
+  mipLevelCount: number,
+  width: number,
+  height: number
+): void {
+  if (!Number.isInteger(mipLevelCount) || mipLevelCount < 1) {
+    throw new Error("WGX texture mip level count must be a positive integer.")
+  }
+  if (mipLevelCount > getTextureMaxMipLevelCount(width, height)) {
+    throw new Error("WGX texture mip level count exceeds the texture dimensions.")
+  }
+}
+
 /** Validate pixel data against the requested texture region and format. */
 export function validateTextureData(
   data: WGXTextureData,
@@ -221,24 +252,31 @@ export function validateTextureWrite(
   textureWidth: number,
   textureHeight: number,
   data: WGXTextureData,
-  options: { x?: number; y?: number; width?: number; height?: number } = {},
-  format: WGXTextureFormat = "rgba8unorm"
-): { x: number; y: number; width: number; height: number } {
+  options: { x?: number; y?: number; width?: number; height?: number; mipLevel?: number } = {},
+  format: WGXTextureFormat = "rgba8unorm",
+  mipLevelCount = 1
+): { x: number; y: number; width: number; height: number; mipLevel: number } {
+  const mipLevel = options.mipLevel ?? 0
+  if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= mipLevelCount) {
+    throw new Error("WGX texture write mip level is outside the allocated mip range.")
+  }
+
+  const levelSize = getTextureMipLevelSize(textureWidth, textureHeight, mipLevel)
   const x = options.x ?? 0
   const y = options.y ?? 0
-  const width = options.width ?? textureWidth
-  const height = options.height ?? textureHeight
+  const width = options.width ?? levelSize.width
+  const height = options.height ?? levelSize.height
 
   if (![x, y, width, height].every(Number.isInteger) || x < 0 || y < 0 || width <= 0 || height <= 0) {
     throw new Error("WGX texture write region must use non-negative integer offsets and positive integer dimensions.")
   }
 
-  if (x + width > textureWidth || y + height > textureHeight) {
-    throw new Error("WGX texture write region exceeds the allocated texture size.")
+  if (x + width > levelSize.width || y + height > levelSize.height) {
+    throw new Error("WGX texture write region exceeds the allocated mip level size.")
   }
 
   validateTextureData(data, width, height, format)
-  return { x, y, width, height }
+  return { x, y, width, height, mipLevel }
 }
 
 /** Validate a shader binding number or bind-group index. */
@@ -281,6 +319,9 @@ export function validateSamplerOptions(options: WGXSamplerOptions): void {
   }
   if (options.minFilter !== undefined && !filterModes.has(options.minFilter)) {
     throw new Error("WGX sampler minification filter is not supported.")
+  }
+  if (options.mipmapFilter !== undefined && !filterModes.has(options.mipmapFilter)) {
+    throw new Error("WGX sampler mipmap filter is not supported.")
   }
   if (options.addressModeU !== undefined && !addressModes.has(options.addressModeU)) {
     throw new Error("WGX sampler horizontal address mode is not supported.")

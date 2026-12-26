@@ -20,13 +20,15 @@ import {
   validateStripIndexFormat,
   validateTextureData,
   validateTextureDescriptor,
+  validateTextureMipLevelCount,
   validateTextureSize,
   validateTextureUnit,
   validateTextureWrite,
   validateUniformBufferRange,
   validateVertexBufferBindings,
   validateVertexBufferLayouts,
-  validateVertexBufferOffset
+  validateVertexBufferOffset,
+  getTextureMipLevelSize
 } from "./internal"
 import type {
   CreateWGXOptions,
@@ -191,7 +193,7 @@ function resolveVertexFormat(
   format: WGXVertexFormat
 ): { size: number; type: number; integer: boolean; normalized: boolean } {
   const size = format.endsWith("x2") ? 2 : format.endsWith("x3") ? 3 : format.endsWith("x4") ? 4 : 1
-  let type = context.FLOAT
+  let type: number = context.FLOAT
   let integer = false
   let normalized = false
 
@@ -310,6 +312,26 @@ function resolveTextureFormat(
 /** Map a portable sampler filter to the matching WebGL2 constant. */
 function resolveFilterMode(context: WebGL2RenderingContext, mode: "nearest" | "linear"): number {
   return mode === "nearest" ? context.NEAREST : context.LINEAR
+}
+
+/**
+ * Map portable minification and mipmap filters to the combined
+ * WebGL2 `TEXTURE_MIN_FILTER` enum value.
+ */
+function resolveMinFilterMode(
+  context: WebGL2RenderingContext,
+  minFilter: "nearest" | "linear",
+  mipmapFilter: "nearest" | "linear" | undefined
+): number {
+  if (mipmapFilter === undefined) return resolveFilterMode(context, minFilter)
+  if (minFilter === "nearest") {
+    return mipmapFilter === "nearest"
+      ? context.NEAREST_MIPMAP_NEAREST
+      : context.NEAREST_MIPMAP_LINEAR
+  }
+  return mipmapFilter === "nearest"
+    ? context.LINEAR_MIPMAP_NEAREST
+    : context.LINEAR_MIPMAP_LINEAR
 }
 
 /** Map a portable sampler address mode to the matching WebGL2 constant. */
@@ -1006,6 +1028,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         height,
         format = "rgba8unorm",
         usage = ["texture-binding"],
+        mipLevelCount = 1,
         data
       } = textureOptions
 
@@ -1014,6 +1037,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         throw new Error("WGX texture dimensions exceed the selected backend limit.")
       }
       validateTextureDescriptor(format, usage)
+      validateTextureMipLevelCount(mipLevelCount, width, height)
       if (usage.includes("storage-binding")) {
         throw new Error("WGX WebGL2 backend does not support storage textures.")
       }
@@ -1023,17 +1047,20 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (!native) throw new Error("Failed to create WebGL2 texture.")
       const textureFormat = resolveTextureFormat(context, format)
       bindTextureUnit(0, native)
-      context.texImage2D(
-        context.TEXTURE_2D,
-        0,
-        textureFormat.internalFormat,
-        width,
-        height,
-        0,
-        textureFormat.format,
-        textureFormat.type,
-        data ?? null
-      )
+      for (let level = 0; level < mipLevelCount; level++) {
+        const levelSize = getTextureMipLevelSize(width, height, level)
+        context.texImage2D(
+          context.TEXTURE_2D,
+          level,
+          textureFormat.internalFormat,
+          levelSize.width,
+          levelSize.height,
+          0,
+          textureFormat.format,
+          textureFormat.type,
+          level === 0 ? data ?? null : null
+        )
+      }
 
       let destroyed = false
       const resource: WebGL2TextureResource = {
@@ -1044,6 +1071,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         height,
         format,
         usage: [...usage],
+        mipLevelCount,
 
         get destroyed() {
           return destroyed
@@ -1052,11 +1080,11 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         write(source, writeOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
-          const region = validateTextureWrite(width, height, source, writeOptions, format)
+          const region = validateTextureWrite(width, height, source, writeOptions, format, mipLevelCount)
           bindTextureUnit(0, native)
           context.texSubImage2D(
             context.TEXTURE_2D,
-            0,
+            region.mipLevel,
             region.x,
             region.y,
             region.width,
@@ -1067,12 +1095,18 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           )
         },
 
-        async read() {
+        async read(readOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
           if (!usage.includes("copy-src")) {
             throw new Error("WGX texture readback requires `copy-src` usage.")
           }
+
+          const mipLevel = readOptions.mipLevel ?? 0
+          if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= mipLevelCount) {
+            throw new Error("WGX texture read mip level is outside the allocated mip range.")
+          }
+          const levelSize = getTextureMipLevelSize(width, height, mipLevel)
 
           const framebuffer = context.createFramebuffer()
           if (!framebuffer) throw new Error("Failed to create WebGL2 framebuffer for texture readback.")
@@ -1085,17 +1119,17 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
               context.COLOR_ATTACHMENT0,
               context.TEXTURE_2D,
               native,
-              0
+              mipLevel
             )
             if (context.checkFramebufferStatus(context.FRAMEBUFFER) !== context.FRAMEBUFFER_COMPLETE) {
               throw new Error("WGX WebGL2 texture is not readable as a framebuffer attachment.")
             }
 
             const bytesPerPixel = getTextureFormatBytesPerPixel(format)
-            const result = new Uint8Array(width * height * bytesPerPixel)
+            const result = new Uint8Array(levelSize.width * levelSize.height * bytesPerPixel)
             context.pixelStorei(context.PACK_ALIGNMENT, 1)
             context.readPixels(
-              0, 0, width, height,
+              0, 0, levelSize.width, levelSize.height,
               textureFormat.format,
               textureFormat.type,
               result
@@ -1138,6 +1172,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       const {
         magFilter = "linear",
         minFilter = "linear",
+        mipmapFilter,
         addressModeU = "clamp-to-edge",
         addressModeV = "clamp-to-edge"
       } = samplerOptions
@@ -1145,7 +1180,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (!native) throw new Error("Failed to create WebGL2 sampler.")
 
       context.samplerParameteri(native, context.TEXTURE_MAG_FILTER, resolveFilterMode(context, magFilter))
-      context.samplerParameteri(native, context.TEXTURE_MIN_FILTER, resolveFilterMode(context, minFilter))
+      context.samplerParameteri(native, context.TEXTURE_MIN_FILTER, resolveMinFilterMode(context, minFilter, mipmapFilter))
       context.samplerParameteri(native, context.TEXTURE_WRAP_S, resolveAddressMode(context, addressModeU))
       context.samplerParameteri(native, context.TEXTURE_WRAP_T, resolveAddressMode(context, addressModeV))
 
