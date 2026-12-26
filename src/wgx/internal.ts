@@ -27,9 +27,48 @@ export function getBufferSourceByteLength(data: BufferSource): number {
 }
 
 /** Resolve the byte width of one portable vertex format. */
+const vertexFormatByteSizes: Record<WGXVertexFormat, number> = {
+  float32   : 4,
+  float32x2 : 8,
+  float32x3 : 12,
+  float32x4 : 16,
+  float16   : 2,
+  float16x2 : 4,
+  float16x4 : 8,
+  sint32    : 4,
+  sint32x2  : 8,
+  sint32x3  : 12,
+  sint32x4  : 16,
+  sint16    : 2,
+  sint16x2  : 4,
+  sint16x4  : 8,
+  sint8     : 1,
+  sint8x2   : 2,
+  sint8x4   : 4,
+  uint32    : 4,
+  uint32x2  : 8,
+  uint32x3  : 12,
+  uint32x4  : 16,
+  uint16    : 2,
+  uint16x2  : 4,
+  uint16x4  : 8,
+  uint8     : 1,
+  uint8x2   : 2,
+  uint8x4   : 4,
+  unorm8x2  : 2,
+  unorm8x4  : 4,
+  snorm8x2  : 2,
+  snorm8x4  : 4,
+  unorm16x2 : 4,
+  unorm16x4 : 8,
+  snorm16x2 : 4,
+  snorm16x4 : 8
+}
+
 export function getVertexFormatByteSize(format: WGXVertexFormat): number {
-  const components = format.endsWith("x2") ? 2 : format.endsWith("x3") ? 3 : format.endsWith("x4") ? 4 : 1
-  return components * 4
+  const size = vertexFormatByteSizes[format]
+  if (size === undefined) throw new Error("WGX vertex format is not supported.")
+  return size
 }
 
 const bufferUsages = new Set<WGXBufferUsage>(["vertex", "index", "uniform", "storage", "copy-src", "copy-dst"])

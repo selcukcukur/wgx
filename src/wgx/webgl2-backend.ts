@@ -189,16 +189,47 @@ function resolveIndexFormat(
 function resolveVertexFormat(
   context: WebGL2RenderingContext,
   format: WGXVertexFormat
-): { size: number; type: number; integer: boolean } {
-  const integer = format.startsWith("sint") || format.startsWith("uint")
+): { size: number; type: number; integer: boolean; normalized: boolean } {
   const size = format.endsWith("x2") ? 2 : format.endsWith("x3") ? 3 : format.endsWith("x4") ? 4 : 1
-  const type = format.startsWith("sint")
-    ? context.INT
-    : format.startsWith("uint")
-      ? context.UNSIGNED_INT
-      : context.FLOAT
+  let type = context.FLOAT
+  let integer = false
+  let normalized = false
 
-  return { size, type, integer }
+  if (format.startsWith("float16")) {
+    type = context.HALF_FLOAT
+  } else if (format.startsWith("sint32")) {
+    type = context.INT
+    integer = true
+  } else if (format.startsWith("sint16")) {
+    type = context.SHORT
+    integer = true
+  } else if (format.startsWith("sint8")) {
+    type = context.BYTE
+    integer = true
+  } else if (format.startsWith("uint32")) {
+    type = context.UNSIGNED_INT
+    integer = true
+  } else if (format.startsWith("uint16")) {
+    type = context.UNSIGNED_SHORT
+    integer = true
+  } else if (format.startsWith("uint8")) {
+    type = context.UNSIGNED_BYTE
+    integer = true
+  } else if (format.startsWith("unorm8")) {
+    type = context.UNSIGNED_BYTE
+    normalized = true
+  } else if (format.startsWith("snorm8")) {
+    type = context.BYTE
+    normalized = true
+  } else if (format.startsWith("unorm16")) {
+    type = context.UNSIGNED_SHORT
+    normalized = true
+  } else if (format.startsWith("snorm16")) {
+    type = context.SHORT
+    normalized = true
+  }
+
+  return { size, type, integer, normalized }
 }
 
 /** Map a portable depth comparison function to the matching WebGL2 constant. */
@@ -316,7 +347,7 @@ function bindVertexAttribute(
       attribute.shaderLocation,
       format.size,
       format.type,
-      false,
+      format.normalized,
       arrayStride,
       offset
     )

@@ -128,6 +128,81 @@ describe("WGX WebGL2 backend", () => {
     })).toThrow("stencil operation")
   })
 
+  it("supports normalized and packed vertex formats on WebGL2", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const colors = wgx.createBuffer({
+      data: new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255]),
+      usage: ["vertex"]
+    })
+    const positions = wgx.createBuffer({
+      data: new Float32Array([0, 0, 1, 0, 0, 1]),
+      usage: ["vertex"]
+    })
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      vertex: {
+        buffers: [
+          { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: "float32x2" }] },
+          {
+            arrayStride: 4,
+            attributes: [{ shaderLocation: 1, offset: 0, format: "unorm8x4" }]
+          }
+        ]
+      }
+    })
+
+    wgx.render(pass => {
+      pass.setPipeline(pipeline)
+      pass.setVertexBuffer(0, positions)
+      pass.setVertexBuffer(1, colors)
+      pass.draw(3)
+    })
+
+    expect(context.vertexAttribPointer).toHaveBeenCalledWith(
+      1, 4, context.UNSIGNED_BYTE, true, 4, 0
+    )
+    expect(context.vertexAttribPointer).toHaveBeenCalledWith(
+      0, 2, context.FLOAT, false, 8, 0
+    )
+
+    const packed = wgx.createBuffer({
+      data: new Uint8Array(8),
+      usage: ["vertex"]
+    })
+    const packedPipeline = wgx.createRenderPipeline({
+      shader,
+      vertex: {
+        buffers: [{
+          arrayStride: 8,
+          attributes: [
+            { shaderLocation: 0, offset: 0, format: "uint16x2" },
+            { shaderLocation: 1, offset: 4, format: "float16" }
+          ]
+        }]
+      }
+    })
+
+    wgx.render(pass => {
+      pass.setPipeline(packedPipeline)
+      pass.setVertexBuffer(0, packed)
+      pass.draw(1)
+    })
+
+    expect(context.vertexAttribIPointer).toHaveBeenCalledWith(
+      0, 2, context.UNSIGNED_SHORT, 8, 0
+    )
+    expect(context.vertexAttribPointer).toHaveBeenCalledWith(
+      1, 1, context.HALF_FLOAT, false, 8, 4
+    )
+  })
+
   it("binds uniform buffers, textures, and samplers through one portable bind group", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
