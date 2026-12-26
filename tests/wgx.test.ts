@@ -713,6 +713,71 @@ describe("WGX WebGL2 backend", () => {
       expect.anything(), context.TEXTURE_MIN_FILTER, context.NEAREST_MIPMAP_NEAREST
     )
   })
+
+  it("renders to multiple color attachments on WebGL2", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const albedo = wgx.createTexture({
+      width: 4, height: 4, format: "rgba8unorm", usage: ["render-attachment"]
+    })
+    const normal = wgx.createTexture({
+      width: 4, height: 4, format: "rgba8unorm", usage: ["render-attachment"]
+    })
+    const other = wgx.createTexture({
+      width: 8, height: 8, format: "rgba8unorm", usage: ["render-attachment"]
+    })
+    const unbound = wgx.createTexture({ width: 4, height: 4 })
+
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormats: ["rgba8unorm", "rgba8unorm"] }
+    })
+
+    wgx.render({ targets: [albedo, normal], clearColor: [0, 0, 0, 1] }, pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+
+    expect(context.framebufferTexture2D).toHaveBeenCalledWith(
+      context.FRAMEBUFFER, context.COLOR_ATTACHMENT0, context.TEXTURE_2D,
+      albedo.native, 0
+    )
+    expect(context.framebufferTexture2D).toHaveBeenCalledWith(
+      context.FRAMEBUFFER, context.COLOR_ATTACHMENT0 + 1, context.TEXTURE_2D,
+      normal.native, 0
+    )
+    expect(context.drawBuffers).toHaveBeenCalledWith([
+      context.COLOR_ATTACHMENT0, context.COLOR_ATTACHMENT0 + 1
+    ])
+
+    const single = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" }
+    })
+    expect(() => wgx.render({ targets: [albedo, normal] }, pass => {
+      pass.setPipeline(single)
+    })).toThrow("does not match")
+    expect(() => wgx.render({ target: albedo, targets: [normal] }, () => {}))
+      .toThrow("cannot combine")
+    expect(() => wgx.render({ targets: [albedo, albedo] }, () => {}))
+      .toThrow("unique")
+    expect(() => wgx.render({ targets: [albedo, other] }, () => {}))
+      .toThrow("same dimensions")
+    expect(() => wgx.render({ targets: [albedo, unbound] }, () => {}))
+      .toThrow("render-attachment")
+
+    const mismatched = wgx.createTexture({
+      width: 4, height: 4, format: "r8unorm", usage: ["render-attachment"]
+    })
+    expect(() => wgx.render({ targets: [albedo, mismatched] }, () => {}))
+      .toThrow("identical texture formats")
+  })
 })
 
 describe("WGX WebGPU backend", () => {
@@ -1403,6 +1468,101 @@ describe("WGX WebGPU backend", () => {
       mipmapFilter: "linear",
       label: "trilinear"
     }))
+  })
+
+  it("renders to multiple color attachments on WebGPU", async () => {
+    const nativeTexture = { createView: mock(() => ({ kind: "texture-view" })), destroy: mock() }
+    const nativeDepthTexture = { createView: mock(() => ({ kind: "depth-view" })), destroy: mock() }
+    const nativePipeline = { getBindGroupLayout: mock(() => ({ kind: "bind-group-layout" })) }
+    const nativePass = {
+      setPipeline    : mock(),
+      setVertexBuffer: mock(),
+      setIndexBuffer : mock(),
+      setBindGroup   : mock(),
+      setStencilReference: mock(),
+      setViewport    : mock(),
+      setScissorRect : mock(),
+      draw           : mock(),
+      drawIndexed    : mock(),
+      end            : mock()
+    }
+    const commandEncoder = {
+      beginRenderPass: mock(() => nativePass),
+      finish         : mock(() => ({ kind: "command-buffer" }))
+    }
+    const queue = { writeBuffer: mock(), writeTexture: mock(), submit: mock() }
+    const nativeDevice = {
+      features: { has: mock(() => false) },
+      limits  : {
+        maxTextureDimension2D: 8192,
+        maxColorAttachments: 8,
+        minUniformBufferOffsetAlignment: 256,
+        minStorageBufferOffsetAlignment: 256
+      },
+      queue,
+      createBuffer        : mock(() => ({ destroy: mock() })),
+      createShaderModule  : mock(() => ({ kind: "shader-module" })),
+      createRenderPipeline: mock(() => nativePipeline),
+      createTexture       : mock((descriptor: { format?: string }) =>
+        descriptor.format === "depth24plus-stencil8" ? nativeDepthTexture : nativeTexture
+      ),
+      createSampler       : mock(() => ({ kind: "sampler" })),
+      createBindGroup     : mock(() => ({ kind: "bind-group" })),
+      createCommandEncoder: mock(() => commandEncoder)
+    }
+    const gpu = {
+      requestAdapter: mock(async () => ({ requestDevice: mock(async () => nativeDevice) })),
+      getPreferredCanvasFormat: mock(() => "bgra8unorm")
+    }
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu })
+
+    const canvasContext = {
+      configure       : mock(),
+      unconfigure     : mock(),
+      getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
+    }
+    const canvas = document.createElement("canvas")
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as unknown as typeof canvas.getContext
+
+    const wgx = await createWGX({ canvas, backend: "webgpu" })
+    const albedo = wgx.createTexture({
+      width: 4, height: 4, format: "rgba8unorm", usage: ["render-attachment"]
+    })
+    const normal = wgx.createTexture({
+      width: 4, height: 4, format: "r8unorm", usage: ["render-attachment"]
+    })
+    const shader = wgx.createShader({
+      webgpu: `
+        @vertex fn vertexMain() -> @builtin(position) vec4f { return vec4f(); }
+        @fragment fn fragmentMain() -> @location(0) vec4f { return vec4f(1.0); }
+      `
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormats: ["rgba8unorm", "r8unorm"] }
+    })
+
+    wgx.render({ targets: [albedo, normal], clearColor: [0, 0, 0, 1] }, pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+
+    expect(commandEncoder.beginRenderPass).toHaveBeenCalledWith(expect.objectContaining({
+      colorAttachments: [
+        expect.objectContaining({ view: { kind: "texture-view" }, loadOp: "clear" }),
+        expect.objectContaining({ view: { kind: "texture-view" }, loadOp: "clear" })
+      ]
+    }))
+    expect(nativePass.draw).toHaveBeenCalledWith(3, 1, 0)
+    expect(queue.submit).toHaveBeenCalledTimes(1)
+
+    const mismatched = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormats: ["r8unorm", "rgba8unorm"] }
+    })
+    expect(() => wgx.render({ targets: [albedo, normal] }, pass => {
+      pass.setPipeline(mismatched)
+    })).toThrow("does not match")
   })
 
   it("creates storage textures for compute bind groups on WebGPU", async () => {

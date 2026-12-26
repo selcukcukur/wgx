@@ -15,6 +15,7 @@ import {
   validatePrimitiveState,
   validateRenderOptions,
   validateSamplerOptions,
+  validateRenderTargets,
   validateStencilState,
   validateStencilValue,
   validateStripIndexFormat,
@@ -90,6 +91,7 @@ interface WebGL2PipelineResource extends WGXRenderPipeline {
 
 interface WebGL2TextureResource extends WGXTexture {
   readonly owner: symbol
+  readonly id: number
   readonly native: WebGLTexture
 }
 
@@ -101,6 +103,7 @@ interface WebGL2SamplerResource extends WGXSampler {
 interface WebGL2RenderTarget {
   readonly framebuffer: WebGLFramebuffer
   readonly depthStencil: WebGLRenderbuffer
+  readonly textures: readonly WebGL2TextureResource[]
 }
 
 interface WebGL2BindGroupResource extends WGXBindGroup {
@@ -445,7 +448,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   const textures = new Set<WebGL2TextureResource>()
   const samplers = new Set<WebGL2SamplerResource>()
   const bindGroups = new Set<WebGL2BindGroupResource>()
-  const renderTargets = new Map<WebGL2TextureResource, WebGL2RenderTarget>()
+  const renderTargets = new Map<string, WebGL2RenderTarget>()
   let nextBufferId = 1
 
   const contextAttributes = context.getContextAttributes?.()
@@ -531,10 +534,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     state.framebuffer = framebuffer
   }
 
-  const ensureRenderTarget = (texture: WebGL2TextureResource): WebGL2RenderTarget => {
-    const existing = renderTargets.get(texture)
+  const ensureRenderTarget = (textures: readonly WebGL2TextureResource[]): WebGL2RenderTarget => {
+    const key = textures.map(texture => texture.id).join(",")
+    const existing = renderTargets.get(key)
     if (existing) return existing
 
+    const first = textures[0] as WebGL2TextureResource
     const framebuffer = context.createFramebuffer()
     const depthStencil = context.createRenderbuffer()
     if (!framebuffer || !depthStencil) {
@@ -544,15 +549,29 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     }
 
     bindFramebuffer(framebuffer)
-    context.framebufferTexture2D(
-      context.FRAMEBUFFER,
-      context.COLOR_ATTACHMENT0,
-      context.TEXTURE_2D,
-      texture.native,
-      0
-    )
+    textures.forEach((texture, index) => {
+      context.framebufferTexture2D(
+        context.FRAMEBUFFER,
+        context.COLOR_ATTACHMENT0 + index,
+        context.TEXTURE_2D,
+        texture.native,
+        0
+      )
+    })
+    if (textures.length > 1) {
+      const internalFormat = resolveTextureFormat(context, first.format).internalFormat
+      for (const texture of textures.slice(1)) {
+        if (resolveTextureFormat(context, texture.format).internalFormat !== internalFormat) {
+          bindFramebuffer(null)
+          context.deleteRenderbuffer(depthStencil)
+          context.deleteFramebuffer(framebuffer)
+          throw new Error("WGX WebGL2 multiple render targets require identical texture formats.")
+        }
+      }
+      context.drawBuffers(textures.map((_texture, index) => context.COLOR_ATTACHMENT0 + index))
+    }
     context.bindRenderbuffer(context.RENDERBUFFER, depthStencil)
-    context.renderbufferStorage(context.RENDERBUFFER, context.DEPTH24_STENCIL8, texture.width, texture.height)
+    context.renderbufferStorage(context.RENDERBUFFER, context.DEPTH24_STENCIL8, first.width, first.height)
     context.framebufferRenderbuffer(
       context.FRAMEBUFFER,
       context.DEPTH_STENCIL_ATTACHMENT,
@@ -568,8 +587,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       throw new Error("WGX WebGL2 texture render target is incomplete.")
     }
 
-    const renderTarget = { framebuffer, depthStencil }
-    renderTargets.set(texture, renderTarget)
+    const renderTarget = { framebuffer, depthStencil, textures }
+    renderTargets.set(key, renderTarget)
     return renderTarget
   }
 
@@ -1067,6 +1086,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         owner,
         backend: "webgl2",
         native,
+        id: nextBufferId++,
         width,
         height,
         format,
@@ -1145,12 +1165,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         destroy() {
           if (destroyed) return
           destroyed = true
-          const renderTarget = renderTargets.get(resource)
-          if (renderTarget) {
+          for (const [key, renderTarget] of [...renderTargets]) {
+            if (!renderTarget.textures.includes(resource)) continue
             if (state.framebuffer === renderTarget.framebuffer) bindFramebuffer(null)
             context.deleteRenderbuffer(renderTarget.depthStencil)
             context.deleteFramebuffer(renderTarget.framebuffer)
-            renderTargets.delete(resource)
+            renderTargets.delete(key)
           }
           for (const [unit, texture] of [...state.textures]) {
             if (texture !== native) continue
@@ -1340,22 +1360,26 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (!renderCallback) throw new Error("WGX render callback is required.")
       if (renderActive) throw new Error("WGX render passes cannot be nested on the same device.")
 
-      const renderTarget = renderOptions.target ? assertTexture(renderOptions.target) : null
-      if (renderTarget && !renderTarget.usage.includes("render-attachment")) {
-        throw new Error("WGX render target texture was not created with `render-attachment` usage.")
+      const renderTargets = renderOptions.targets
+        ? renderOptions.targets.map(target => assertTexture(target))
+        : renderOptions.target
+          ? [assertTexture(renderOptions.target)]
+          : null
+      if (renderTargets) {
+        validateRenderTargets(renderTargets, capabilities.maxColorAttachments)
       }
-      const renderWidth = renderTarget?.width ?? context.drawingBufferWidth
-      const renderHeight = renderTarget?.height ?? context.drawingBufferHeight
+      const renderWidth = renderTargets?.[0]?.width ?? context.drawingBufferWidth
+      const renderHeight = renderTargets?.[0]?.height ?? context.drawingBufferHeight
       validateRenderOptions(renderWidth, renderHeight, renderOptions)
-      if (renderTarget) {
-        bindFramebuffer(ensureRenderTarget(renderTarget).framebuffer)
+      if (renderTargets) {
+        bindFramebuffer(ensureRenderTarget(renderTargets).framebuffer)
       } else {
         bindFramebuffer(null)
       }
-      if (renderOptions.clearDepth !== undefined && !depthAvailable && !renderTarget) {
+      if (renderOptions.clearDepth !== undefined && !depthAvailable && !renderTargets) {
         throw new Error("WGX depth clearing requires a WebGL2 context with a depth buffer.")
       }
-      if (renderOptions.clearStencil !== undefined && !stencilAvailable && !renderTarget) {
+      if (renderOptions.clearStencil !== undefined && !stencilAvailable && !renderTargets) {
         throw new Error("WGX stencil clearing requires a WebGL2 context with a stencil buffer.")
       }
       const viewport = renderOptions.viewport ?? [0, 0, renderWidth, renderHeight] as const
@@ -1469,8 +1493,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         setPipeline(value) {
           assertPassActive()
           const nextPipeline = assertPipeline(value)
-          const targetFormat = renderTarget?.format ?? "canvas"
-          if ((nextPipeline.options.fragment?.targetFormat ?? "canvas") !== targetFormat) {
+          const activeFormats = renderTargets?.map(target => target.format) ?? ["canvas" as const]
+          const pipelineFormats = nextPipeline.options.fragment?.targetFormats
+            ?? [nextPipeline.options.fragment?.targetFormat ?? "canvas"]
+          const formatsMatch = pipelineFormats.length === activeFormats.length
+            && pipelineFormats.every((format, index) => format === activeFormats[index])
+          if (!formatsMatch) {
             throw new Error("WGX render pipeline color target format does not match the active render target.")
           }
           if (pipeline !== nextPipeline) boundGroups.clear()
@@ -1509,7 +1537,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           if (bindGroup.pipeline !== pipeline) {
             throw new Error("WGX bind group belongs to a different render pipeline.")
           }
-          if (renderTarget && bindGroup.native.textures.some(entry => entry.resource === renderTarget)) {
+          if (renderTargets?.length && bindGroup.native.textures.some(entry => renderTargets.includes(entry.resource as WebGL2TextureResource))) {
             throw new Error("WGX render target texture cannot be sampled in the same render pass.")
           }
           boundGroups.set(index, bindGroup)

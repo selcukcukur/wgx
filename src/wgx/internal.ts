@@ -14,6 +14,7 @@ import type {
   WGXSamplerOptions,
   WGXStencilOperation,
   WGXStencilState,
+  WGXTexture,
   WGXTextureData,
   WGXTextureFormat,
   WGXTextureUsage,
@@ -408,6 +409,27 @@ export function validateColorTargetState(fragment: WGXRenderPipelineOptions["fra
     throw new Error("WGX color target format is not supported.")
   }
 
+  if (fragment.targetFormat !== undefined && fragment.targetFormats !== undefined) {
+    throw new Error("WGX color target options cannot combine `targetFormat` and `targetFormats`.")
+  }
+
+  if (fragment.targetFormats !== undefined) {
+    if (fragment.targetFormats.length === 0) {
+      throw new Error("WGX color target formats must contain at least one entry.")
+    }
+    for (const targetFormat of fragment.targetFormats) {
+      if (targetFormat === "canvas") {
+        if (fragment.targetFormats.length !== 1) {
+          throw new Error("WGX `canvas` color target format is only valid as the single attachment.")
+        }
+        continue
+      }
+      if (!textureFormats.has(targetFormat)) {
+        throw new Error("WGX color target format is not supported.")
+      }
+    }
+  }
+
   if (fragment.blend) {
     for (const component of [fragment.blend.color, fragment.blend.alpha]) {
       if (
@@ -562,7 +584,38 @@ export function validateIndexedDrawRange(
 }
 
 /** Validate render-pass options against the active render target. */
+/** Validate a list of color render-target textures shared by both backends. */
+export function validateRenderTargets(
+  targets: readonly WGXTexture[],
+  maxColorAttachments: number
+): void {
+  if (targets.length === 0) {
+    throw new Error("WGX render targets must contain at least one texture.")
+  }
+  if (targets.length > maxColorAttachments) {
+    throw new Error("WGX render target count exceeds the backend limit.")
+  }
+
+  const first = targets[0] as WGXTexture
+  const seen = new Set<WGXTexture>()
+  for (const target of targets) {
+    if (seen.has(target)) {
+      throw new Error("WGX render target textures must be unique.")
+    }
+    seen.add(target)
+    if (!target.usage.includes("render-attachment")) {
+      throw new Error("WGX render target texture was not created with `render-attachment` usage.")
+    }
+    if (target.width !== first.width || target.height !== first.height) {
+      throw new Error("WGX render target textures must share the same dimensions.")
+    }
+  }
+}
+
 export function validateRenderOptions(width: number, height: number, options: WGXRenderOptions): void {
+  if (options.target && options.targets) {
+    throw new Error("WGX render options cannot combine `target` and `targets`.")
+  }
   if (options.clearColor && !options.clearColor.every(Number.isFinite)) {
     throw new Error("WGX clear color values must be finite numbers.")
   }

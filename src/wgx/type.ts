@@ -539,6 +539,15 @@ export interface WGXRenderPipelineOptions {
      */
     targetFormat?: "canvas" | WGXTextureFormat
 
+    /**
+     * Color attachment formats expected by the fragment stage
+     *
+     * Provides one entry per render target for multiple-render-target
+     * pipelines. `canvas` is only valid as the single entry. Mutually
+     * exclusive with `targetFormat`.
+     */
+    targetFormats?: readonly ("canvas" | WGXTextureFormat)[]
+
     /** Optional color and alpha blending state */
     blend?: WGXBlendState
 
@@ -994,9 +1003,19 @@ export interface WGXRenderOptions {
    * Optional texture used as the color render target
    *
    * The texture must include `render-attachment` usage. When omitted, the
-   * device renders to its presentation canvas.
+   * device renders to its presentation canvas. Mutually exclusive with
+   * `targets`.
    */
   target?: WGXTexture
+
+  /**
+   * Optional textures used as multiple color render targets
+   *
+   * Every texture must include `render-attachment` usage, share the same
+   * dimensions, and appear at most once. `clearColor` is applied to every
+   * attachment. Mutually exclusive with `target`.
+   */
+  targets?: readonly WGXTexture[]
 
   /** Color used to clear the active render target before drawing */
   clearColor?: readonly [number, number, number, number]

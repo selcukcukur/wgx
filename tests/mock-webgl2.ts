@@ -193,6 +193,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     disableVertexAttribArray  : mock(),
     drawArrays                : mock(),
     drawArraysInstanced       : mock(),
+    drawBuffers               : mock(),
     drawElements              : mock(),
     drawElementsInstanced     : mock(),
     enable                    : mock(),
