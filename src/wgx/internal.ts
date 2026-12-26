@@ -611,7 +611,6 @@ export function validateIndexedDrawRange(
   }
 }
 
-/** Validate render-pass options against the active render target. */
 /** Validate a list of color render-target textures shared by both backends. */
 export function validateRenderTargets(
   targets: readonly WGXTexture[],
@@ -653,6 +652,7 @@ export function validateDepthTarget(target: WGXTexture, width: number, height: n
   }
 }
 
+/** Validate render-pass options against the active render target. */
 export function validateRenderOptions(width: number, height: number, options: WGXRenderOptions): void {
   if (options.target && options.targets) {
     throw new Error("WGX render options cannot combine `target` and `targets`.")

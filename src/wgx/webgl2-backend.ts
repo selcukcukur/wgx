@@ -1647,7 +1647,13 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           } else {
             context.drawElements(mode, indexCount, format.type, offset)
           }
-        }
+        },
+
+        pushDebugGroup() {},
+
+        popDebugGroup() {},
+
+        insertDebugMarker() {}
       }
 
       renderActive = true

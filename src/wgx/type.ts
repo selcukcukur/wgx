@@ -229,8 +229,7 @@ export interface WGXDepthState {
   /**
    * Depth attachment format expected by the pipeline
    *
-   * Must match the format of a user-supplied `depthTarget`, or the
-   * backend-managed depth attachment when no target is provided.
+   * Must match the active depth attachment.
    *
    * @default depth24plus-stencil8
    */
@@ -383,12 +382,7 @@ export interface WGXBufferOptions {
    */
   hint?: WGXBufferHint
 
-  /**
-   * Optional debug label shown in GPU validation errors and debug tooling
-   *
-   * Passed through to the native backend when supported (WebGPU). Ignored
-   * by the WebGL2 backend.
-   */
+  /** Debug label forwarded to the native backend */
   label?: string
 }
 
@@ -464,12 +458,7 @@ export interface WGXShaderOptions {
     attributes?: Record<string, number>
   }
 
-  /**
-   * Optional debug label shown in GPU validation errors and debug tooling
-   *
-   * Passed through to the native backend when supported (WebGPU). Ignored
-   * by the WebGL2 backend.
-   */
+  /** Debug label forwarded to the native backend */
   label?: string
 }
 
@@ -550,11 +539,10 @@ export interface WGXRenderPipelineOptions {
     targetFormat?: "canvas" | WGXTextureFormat
 
     /**
-     * Color attachment formats expected by the fragment stage
+     * Color attachment formats for multiple render targets
      *
-     * Provides one entry per render target for multiple-render-target
-     * pipelines. `canvas` is only valid as the single entry. Mutually
-     * exclusive with `targetFormat`.
+     * One entry per attachment; `canvas` is only valid as the single entry.
+     * Mutually exclusive with `targetFormat`.
      */
     targetFormats?: readonly ("canvas" | WGXTextureFormat)[]
 
@@ -592,12 +580,7 @@ export interface WGXRenderPipelineOptions {
     cullMode?: "none" | "front" | "back"
   }
 
-  /**
-   * Optional debug label shown in GPU validation errors and debug tooling
-   *
-   * Passed through to the native backend when supported (WebGPU). Ignored
-   * by the WebGL2 backend.
-   */
+  /** Debug label forwarded to the native backend */
   label?: string
 }
 
@@ -632,12 +615,7 @@ export interface WGXComputePipelineOptions {
    */
   entryPoint?: string
 
-  /**
-   * Optional debug label shown in GPU validation errors and debug tooling
-   *
-   * Passed through to the native backend when supported (WebGPU). Ignored
-   * by the WebGL2 backend.
-   */
+  /** Debug label forwarded to the native backend */
   label?: string
 }
 
@@ -676,6 +654,15 @@ export interface WGXComputePass {
    * @param z - Workgroups along the Z dimension (default: 1)
    */
   dispatchWorkgroups(x: number, y?: number, z?: number): void
+
+  /** Push a debug group label (WebGPU only) */
+  pushDebugGroup(label?: string): void
+
+  /** Pop the most recent debug group */
+  popDebugGroup(): void
+
+  /** Insert a debug marker label (WebGPU only) */
+  insertDebugMarker(label?: string): void
 }
 
 /**
@@ -691,7 +678,7 @@ export type WGXTextureFormat =
   | "depth24plus-stencil8"
 
 /**
- * Depth and depth-stencil formats usable as render-pass attachments
+ * Portable depth formats usable as render-pass attachments
  */
 export type WGXDepthTextureFormat = "depth24plus" | "depth32float" | "depth24plus-stencil8"
 
@@ -742,10 +729,6 @@ export interface WGXTextureOptions {
   /**
    * Number of mip levels allocated for the texture
    *
-   * Each level halves the previous level's dimensions (clamped to one pixel).
-   * Level zero is fully populated by `data`; higher levels are uploaded
-   * through `write` with an explicit `mipLevel`, or generated on the GPU.
-   *
    * @default 1
    */
   mipLevelCount?: number
@@ -753,12 +736,7 @@ export interface WGXTextureOptions {
   /** Optional initial pixel data in the declared format */
   data?: WGXTextureData
 
-  /**
-   * Optional debug label shown in GPU validation errors and debug tooling
-   *
-   * Passed through to the native backend when supported (WebGPU). Ignored
-   * by the WebGL2 backend.
-   */
+  /** Debug label forwarded to the native backend */
   label?: string
 }
 
@@ -829,12 +807,10 @@ export interface WGXTexture {
   read(options?: { mipLevel?: number }): Promise<Uint8Array>
 
   /**
-   * Generate mip levels below level zero from the base image
+   * Generate mip levels below level zero
    *
-   * Requires the texture to be created with more than one mip level.
-   * The WebGL2 backend uses the GPU `generateMipmap` path; the WebGPU
-   * backend performs a CPU-side box downsample through texture readback
-   * and therefore additionally requires `copy-src` usage.
+   * Requires more than one mip level. On WebGPU levels are generated
+   * through CPU readback, which additionally requires `copy-src` usage.
    */
   generateMipmaps(): Promise<void>
 
@@ -861,9 +837,7 @@ export interface WGXSamplerOptions {
   minFilter?: WGXFilterMode
 
   /**
-   * Mipmap filtering mode applied between minification levels
-   *
-   * Only relevant for textures created with more than one mip level.
+   * Mipmap filtering mode
    *
    * @default nearest
    */
@@ -872,9 +846,7 @@ export interface WGXSamplerOptions {
   /**
    * Depth comparison function enabling comparison sampling
    *
-   * When set, the sampler returns the result of comparing the texture's
-   * depth value against the shader-provided reference value instead of the
-   * raw texel. Used for shadow-map sampling. Requires a depth texture.
+   * Used for shadow-map style depth comparisons when set.
    */
   compare?: WGXCompareFunction
 
@@ -892,12 +864,7 @@ export interface WGXSamplerOptions {
    */
   addressModeV?: WGXAddressMode
 
-  /**
-   * Optional debug label shown in GPU validation errors and debug tooling
-   *
-   * Passed through to the native backend when supported (WebGPU). Ignored
-   * by the WebGL2 backend.
-   */
+  /** Debug label forwarded to the native backend */
   label?: string
 }
 
@@ -1003,12 +970,7 @@ export interface WGXBindGroupOptions {
   /** Resources assigned to shader bindings */
   entries: readonly WGXBindGroupEntry[]
 
-  /**
-   * Optional debug label shown in GPU validation errors and debug tooling
-   *
-   * Passed through to the native backend when supported (WebGPU). Ignored
-   * by the WebGL2 backend.
-   */
+  /** Debug label forwarded to the native backend */
   label?: string
 }
 
@@ -1046,20 +1008,18 @@ export interface WGXRenderOptions {
   target?: WGXTexture
 
   /**
-   * Optional textures used as multiple color render targets
+   * Textures used as multiple color render targets
    *
-   * Every texture must include `render-attachment` usage, share the same
-   * dimensions, and appear at most once. `clearColor` is applied to every
-   * attachment. Mutually exclusive with `target`.
+   * Every texture must share the same dimensions and `render-attachment`
+   * usage. `clearColor` applies to every attachment. Mutually exclusive
+   * with `target`.
    */
   targets?: readonly WGXTexture[]
 
   /**
-   * Optional depth or depth-stencil texture used as the depth attachment
+   * Depth or depth-stencil texture used as the depth attachment
    *
-   * Must use a depth texture format, include `render-attachment` usage,
-   * and match the color target dimensions. When omitted, the device uses
-   * its managed depth attachment.
+   * Must use a depth texture format and match the color target dimensions.
    */
   depthTarget?: WGXTexture
 
@@ -1097,6 +1057,15 @@ export interface WGXRenderPass {
 
   /** Set the dynamic stencil reference used by subsequent draws */
   setStencilReference(reference: number): void
+
+  /** Push a debug group label (WebGPU only) */
+  pushDebugGroup(label?: string): void
+
+  /** Pop the most recent debug group */
+  popDebugGroup(): void
+
+  /** Insert a debug marker label (WebGPU only) */
+  insertDebugMarker(label?: string): void
 
   /** Issue a non-indexed draw call */
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number): void

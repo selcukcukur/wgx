@@ -94,6 +94,9 @@ interface WebGPURenderPassLike {
   setScissorRect(x: number, y: number, width: number, height: number): void
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number): void
   drawIndexed(indexCount: number, instanceCount?: number, firstIndex?: number): void
+  pushDebugGroup(label?: string): void
+  popDebugGroup(): void
+  insertDebugMarker(label?: string): void
   end(): void
 }
 
@@ -101,6 +104,9 @@ interface WebGPUComputePassLike {
   setPipeline(pipeline: WebGPUComputePipelineLike): void
   setBindGroup(index: number, bindGroup: WebGPUBindGroupLike): void
   dispatchWorkgroups(x: number, y?: number, z?: number): void
+  pushDebugGroup(label?: string): void
+  popDebugGroup(): void
+  insertDebugMarker(label?: string): void
   end(): void
 }
 
@@ -271,13 +277,7 @@ function alignBufferSize(size: number): number {
   return Math.ceil(size / 4) * 4
 }
 
-/**
- * Downsample one texture level into the next mip level using a box filter.
- *
- * Each destination pixel averages the source rectangle mapped to it, which
- * matches exact 2x2 texel blocks for power-of-two sizes and stays correct
- * for arbitrary dimensions.
- */
+/** Downsample one texture level into the next mip level using a box filter. */
 function downsampleTextureLevel(
   source: Uint8Array,
   sourceWidth: number,
@@ -1021,6 +1021,21 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           if (!pipeline) throw new Error("WGX compute pipeline must be set before dispatching workgroups.")
           validateComputeWorkgroups(x, y, z)
           nativePass.dispatchWorkgroups(x, y, z)
+        },
+
+        pushDebugGroup(label) {
+          assertPassActive()
+          nativePass.pushDebugGroup(label)
+        },
+
+        popDebugGroup() {
+          assertPassActive()
+          nativePass.popDebugGroup()
+        },
+
+        insertDebugMarker(label) {
+          assertPassActive()
+          nativePass.insertDebugMarker(label)
         }
       }
 
@@ -1197,6 +1212,21 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           assertPassActive()
           validateStencilValue(reference, "stencil reference")
           nativePass.setStencilReference(reference)
+        },
+
+        pushDebugGroup(label) {
+          assertPassActive()
+          nativePass.pushDebugGroup(label)
+        },
+
+        popDebugGroup() {
+          assertPassActive()
+          nativePass.popDebugGroup()
+        },
+
+        insertDebugMarker(label) {
+          assertPassActive()
+          nativePass.insertDebugMarker(label)
         },
 
         draw(vertexCount, instanceCount = 1, firstVertex = 0) {
