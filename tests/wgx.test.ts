@@ -577,6 +577,12 @@ describe("WGX WebGL2 backend", () => {
       data: new Uint8Array(5)
     })).toThrow("exactly 4 bytes")
     expect(rg8.format).toBe("rg8unorm")
+
+    expect(() => wgx.createTexture({
+      width: 2,
+      height: 2,
+      usage: ["storage-binding"]
+    })).toThrow("storage textures")
   })
 })
 
@@ -1037,6 +1043,83 @@ describe("WGX WebGPU backend", () => {
       format: "rg8unorm",
       data: new Uint8Array(7)
     })).toThrow("exactly 8 bytes")
+  })
+
+  it("creates storage textures for compute bind groups on WebGPU", async () => {
+    const nativeTexture = { createView: mock(() => ({ kind: "view" })), destroy: mock() }
+    const nativeComputePipeline = { getBindGroupLayout: mock(() => ({ kind: "bind-group-layout" })) }
+    const queue = { writeBuffer: mock(), writeTexture: mock(), submit: mock() }
+    const nativeDevice = {
+      features: { has: mock(() => false) },
+      limits  : {
+        maxTextureDimension2D: 8192,
+        maxColorAttachments: 8,
+        minUniformBufferOffsetAlignment: 256,
+        minStorageBufferOffsetAlignment: 256
+      },
+      queue,
+      createBuffer         : mock(() => ({ destroy: mock() })),
+      createShaderModule   : mock(() => ({ kind: "shader-module" })),
+      createComputePipeline: mock(() => nativeComputePipeline),
+      createRenderPipeline : mock(() => ({ getBindGroupLayout: mock() })),
+      createTexture        : mock(() => nativeTexture),
+      createSampler        : mock(() => ({ kind: "sampler" })),
+      createBindGroup      : mock(() => ({ kind: "bind-group" })),
+      createCommandEncoder : mock(() => ({
+        beginComputePass: mock(() => ({
+          setPipeline: mock(), setBindGroup: mock(), dispatchWorkgroups: mock(), end: mock()
+        })),
+        finish: mock(() => ({ kind: "command-buffer" }))
+      }))
+    }
+    const gpu = {
+      requestAdapter: mock(async () => ({ requestDevice: mock(async () => nativeDevice) })),
+      getPreferredCanvasFormat: mock(() => "bgra8unorm")
+    }
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu })
+
+    const canvasContext = {
+      configure       : mock(),
+      unconfigure     : mock(),
+      getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
+    }
+    const canvas = document.createElement("canvas")
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as unknown as typeof canvas.getContext
+
+    const wgx = await createWGX({ canvas, backend: "webgpu" })
+    const storageTexture = wgx.createTexture({
+      width: 8,
+      height: 8,
+      format: "rgba8unorm",
+      usage: ["storage-binding"]
+    })
+
+    expect(nativeDevice.createTexture).toHaveBeenCalledWith(expect.objectContaining({
+      usage: 0x0a
+    }))
+
+    const shader = wgx.createShader({
+      webgpu: `
+        @group(0) @binding(0) var outputTexture: texture_storage_2d<rgba8unorm, write>;
+        @compute @workgroup_size(8)
+        fn computeMain(@builtin(global_invocation_id) id: vec3u) {
+          textureStore(outputTexture, id.xy, vec4f(1.0));
+        }
+      `
+    })
+    const pipeline = wgx.createComputePipeline({ shader })
+    const bindGroup = wgx.createBindGroup({
+      pipeline,
+      index: 0,
+      entries: [{ binding: 0, texture: storageTexture }]
+    })
+
+    wgx.compute(pass => {
+      pass.setPipeline(pipeline)
+      pass.setBindGroup(0, bindGroup)
+      pass.dispatchWorkgroups(1)
+    })
+    expect(queue.submit).toHaveBeenCalledTimes(1)
   })
 
   it("falls back when automatic WebGPU initialization fails", async () => {

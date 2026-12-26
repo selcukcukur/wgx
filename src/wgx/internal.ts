@@ -142,7 +142,7 @@ const textureFormats = new Set<WGXTextureFormat>([
   "rg8unorm",
   "r8unorm"
 ])
-const textureUsages = new Set<WGXTextureUsage>(["texture-binding", "render-attachment", "copy-dst"])
+const textureUsages = new Set<WGXTextureUsage>(["texture-binding", "storage-binding", "render-attachment", "copy-dst"])
 
 /** Bytes per pixel for each portable texture format. */
 export function getTextureFormatBytesPerPixel(format: WGXTextureFormat): number {

@@ -957,6 +957,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         throw new Error("WGX texture dimensions exceed the selected backend limit.")
       }
       validateTextureDescriptor(format, usage)
+      if (usage.includes("storage-binding")) {
+        throw new Error("WGX WebGL2 backend does not support storage textures.")
+      }
       if (data) validateTextureData(data, width, height, format)
 
       const native = context.createTexture()

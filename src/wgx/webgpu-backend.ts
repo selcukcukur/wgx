@@ -184,6 +184,7 @@ interface WebGPUBindGroupResource extends WGXBindGroup {
 const textureUsageFlags = {
   copyDst          : 0x02,
   textureBinding   : 0x04,
+  storageBinding   : 0x08,
   renderAttachment : 0x10
 } as const
 
@@ -242,6 +243,7 @@ function resolveStencilFace(face: WGXStencilFaceState | undefined) {
 function resolveTextureUsage(usage: WGXTextureOptions["usage"]): number {
   let flags = textureUsageFlags.copyDst
   if (usage?.includes("texture-binding")) flags |= textureUsageFlags.textureBinding
+  if (usage?.includes("storage-binding")) flags |= textureUsageFlags.storageBinding
   if (usage?.includes("render-attachment")) flags |= textureUsageFlags.renderAttachment
   return flags
 }
@@ -745,8 +747,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
 
         if ("texture" in entry) {
           const texture = assertTexture(entry.texture)
-          if (!texture.usage.includes("texture-binding")) {
-            throw new Error("WGX bind-group texture was not created with `texture-binding` usage.")
+          if (!texture.usage.includes("texture-binding") && !texture.usage.includes("storage-binding")) {
+            throw new Error("WGX bind-group texture was not created with `texture-binding` or `storage-binding` usage.")
           }
           entries.push({ binding: entry.binding, resource: texture.native.createView() })
           resources.push(texture)
