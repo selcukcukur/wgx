@@ -1,49 +1,39 @@
 /**
- * * Values supplied to every render-loop callback
+ * Values supplied to every render-loop callback
  */
 export interface RenderLoopFrame {
   /**
-   * * Current high-resolution timestamp in milliseconds
+   * Current high-resolution timestamp in milliseconds
    */
   time: number
 
   /**
-
-   * * Time elapsed since the previous frame in seconds
-
+   * Time elapsed since the previous frame in seconds
    */
   delta: number
 
   /**
-
-   * * Number of frames rendered since the loop started
-
+   * Number of frames rendered since the loop started
    */
   frame: number
 }
 
 /**
-
- * * Controller returned by `createRenderLoop`
-
+ * Controller returned by `createRenderLoop`
  */
 export interface RenderLoop {
   /**
-   * * Start or resume rendering
+   * Start or resume rendering
    */
   start(): void
 
   /**
-
-   * * Stop rendering and cancel the pending animation frame
-
+   * Stop rendering and cancel the pending animation frame
    */
   stop(): void
 
   /**
-
-   * * Whether the loop is currently active
-
+   * Whether the loop is currently active
    */
   readonly running: boolean
 }

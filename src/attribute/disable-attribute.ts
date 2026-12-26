@@ -37,7 +37,7 @@ export function disableAttribute(
   options: DisableAttributeOptions
 ): void {
   // Validate attribute location using shared helper
-  // (strict mode already throws inside validateAttribute when the attribute is missing)
+  // Strict mode throws inside validateAttribute when the attribute is missing
   const location = validateAttribute(context, program, options)
 
   if (location !== -1) {

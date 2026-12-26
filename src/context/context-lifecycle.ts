@@ -1,16 +1,14 @@
 /**
- * * Configuration options for observing the WebGL2 context lifecycle
+ * Configuration options for observing the WebGL2 context lifecycle
  */
 export interface ContextLifecycleOptions {
   /**
-   * * Callback invoked when the WebGL2 context is lost
+   * Callback invoked when the WebGL2 context is lost
    */
   onLost?: (event: WebGLContextEvent) => void
 
   /**
-
-   * * Callback invoked when the WebGL2 context is restored
-
+   * Callback invoked when the WebGL2 context is restored
    */
   onRestored?: (event: WebGLContextEvent) => void
 

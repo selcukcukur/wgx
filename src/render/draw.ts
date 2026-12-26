@@ -1,5 +1,5 @@
 /**
- * * Configuration options for issuing a WebGL2 draw call
+ * Configuration options for issuing a WebGL2 draw call
  */
 export interface DrawOptions {
   /**
@@ -8,37 +8,27 @@ export interface DrawOptions {
   mode: number
 
   /**
-
    * Number of vertices or indices to draw
-
    */
   count: number
 
   /**
-
    * First vertex for non-indexed drawing (default: 0)
-
    */
   first?: number
 
   /**
-
    * Index type for indexed drawing
-
    */
   type?: number
 
   /**
-
    * Index buffer byte offset (default: 0)
-
    */
   offset?: number
 
   /**
-
    * Number of instances to draw (default: 1)
-
    */
   instances?: number
 }

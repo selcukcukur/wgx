@@ -2,27 +2,21 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
-
- * * Configuration options for creating a WebGL2 context
-
+ * Configuration options for creating a WebGL2 context
  */
 export interface CanvasContextOptions extends WebGLContextAttributes, BaseOptions {}
 
 /**
-
- * * Object-style configuration for creating a WebGL2 context
-
+ * Object-style configuration for creating a WebGL2 context
  */
 export interface CanvasContextInput {
   /**
-   * * Canvas that owns the WebGL2 drawing buffer
+   * Canvas that owns the WebGL2 drawing buffer
    */
   canvas: HTMLCanvasElement
 
   /**
-
-   * * Context attributes and error-handling behavior
-
+   * Context attributes and error-handling behavior
    */
   options?: CanvasContextOptions
 }

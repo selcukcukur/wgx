@@ -1,5 +1,5 @@
 /**
- * * Configuration options for clearing framebuffer attachments
+ * Configuration options for clearing framebuffer attachments
  */
 export interface ClearOptions {
   /**
@@ -8,16 +8,12 @@ export interface ClearOptions {
   color?: [number, number, number, number]
 
   /**
-
    * Optional depth clear value
-
    */
   depth?: number
 
   /**
-
    * Optional stencil clear value
-
    */
   stencil?: number
 }

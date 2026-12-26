@@ -24,9 +24,7 @@ import {
 import { withVertexArray } from "../vertex-array/with-vertex-array"
 
 /**
-
- * * Configuration options shared by toolkit resource creators
-
+ * Configuration options shared by toolkit resource creators
  */
 export interface ToolkitResourceOptions {
   /**
@@ -38,9 +36,7 @@ export interface ToolkitResourceOptions {
 }
 
 /**
-
- * * Vertex attribute data used while creating a toolkit mesh
-
+ * Vertex attribute data used while creating a toolkit mesh
  */
 export interface MeshAttributeOptions extends Omit<VertexAttributeDescriptor, "buffer"> {
   /**
@@ -49,17 +45,13 @@ export interface MeshAttributeOptions extends Omit<VertexAttributeDescriptor, "b
   data: BufferSource
 
   /**
-
    * Buffer usage hint (default: `STATIC_DRAW`)
-
    */
   usage?: number
 }
 
 /**
-
- * * Configuration options for creating a drawable mesh
-
+ * Configuration options for creating a drawable mesh
  */
 export interface MeshOptions {
   /**
@@ -68,38 +60,28 @@ export interface MeshOptions {
   attributes: MeshAttributeOptions[]
 
   /**
-
    * Number of vertices or indices to draw
-
    */
   count: number
 
   /**
-
    * Optional index data
-
    */
   indices?: BufferSource
 
   /**
-
    * Index type used by draw calls
-
    */
   indexType?: number
 
   /**
-
    * Index buffer usage hint (default: `STATIC_DRAW`)
-
    */
   indexUsage?: number
 }
 
 /**
-
- * * Drawable mesh resources created by the toolkit
-
+ * Drawable mesh resources created by the toolkit
  */
 export interface MeshResource {
   /**
@@ -108,38 +90,28 @@ export interface MeshResource {
   vertexArray: WebGLVertexArrayObject
 
   /**
-
    * Vertex buffers owned by the mesh
-
    */
   vertexBuffers: WebGLBuffer[]
 
   /**
-
    * Optional index buffer owned by the mesh
-
    */
   indexBuffer: WebGLBuffer | null
 
   /**
-
    * Number of vertices or indices to draw
-
    */
   count: number
 
   /**
-
    * Optional index type for indexed drawing
-
    */
   indexType?: number
 }
 
 /**
-
- * * High-level WebGL2 toolkit with automatic resource tracking
-
+ * High-level WebGL2 toolkit with automatic resource tracking
  */
 export interface WebGL2Toolkit {
   /**
@@ -148,100 +120,72 @@ export interface WebGL2Toolkit {
   readonly context: WebGL2RenderingContext
 
   /**
-
    * Create and track an array buffer
-
    */
   createVertexBuffer(data: BufferSource, options?: ToolkitResourceOptions): WebGLBuffer
 
   /**
-
    * Create and track an element array buffer
-
    */
   createIndexBuffer(data: BufferSource, options?: ToolkitResourceOptions): WebGLBuffer
 
   /**
-
    * Compile, link, and track a shader program
-
    */
   createProgram(options: ProgramSourceOptions): WebGLProgram
 
   /**
-
    * Create and track a 2D texture
-
    */
   createTexture(image: TexImageSource | null, options?: TextureOptions): WebGLTexture
 
   /**
-
    * Create and track a texture-backed framebuffer
-
    */
   createFramebuffer(options: FramebufferOptions): FramebufferResource
 
   /**
-
    * Create and track a vertex array object
-
    */
   createVertexArray(options: VertexArrayOptions): WebGLVertexArrayObject
 
   /**
-
    * Create buffers and a vertex array as one drawable mesh
-
    */
   createMesh(options: MeshOptions): MeshResource
 
   /**
-
    * Clear selected framebuffer attachments
-
    */
   clear(options?: ClearOptions): void
 
   /**
-
    * Issue an array, indexed, or instanced draw call
-
    */
   draw(options: DrawOptions): void
 
   /**
-
    * Bind and draw a toolkit mesh
-
    */
   drawMesh(mesh: MeshResource, options?: Omit<DrawOptions, "count" | "type">): void
 
   /**
-
    * Set the viewport using drawing-buffer or explicit dimensions
-
    */
   setViewport(width?: number, height?: number): void
 
   /**
-
    * Execute a scoped framebuffer render pass
-
    */
   withFramebuffer<T>(resource: FramebufferResource | null, renderCallback: () => T): T
 
   /**
-
    * Execute work with a scoped vertex array binding
-
    */
   withVertexArray<T>(vertexArray: WebGLVertexArrayObject | null, renderCallback: () => T): T
 
   /**
-
    * Delete every resource created by this toolkit
-
    */
   dispose(): void
 }

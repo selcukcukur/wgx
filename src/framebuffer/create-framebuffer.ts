@@ -2,9 +2,7 @@ import type { BaseOptions } from "../option"
 import { deleteFramebuffer } from "./delete-framebuffer"
 
 /**
-
- * * Configuration options for creating a texture-backed framebuffer
-
+ * Configuration options for creating a texture-backed framebuffer
  */
 export interface FramebufferOptions extends BaseOptions {
   /**
@@ -13,59 +11,43 @@ export interface FramebufferOptions extends BaseOptions {
   width: number
 
   /**
-
    * Framebuffer height in pixels
-
    */
   height: number
 
   /**
-
    * Texture internal format (default: `RGBA`)
-
    */
   internalFormat?: number
 
   /**
-
    * Texture data format (default: `RGBA`)
-
    */
   format?: number
 
   /**
-
    * Texture data type (default: `UNSIGNED_BYTE`)
-
    */
   type?: number
 
   /**
-
    * Create a depth renderbuffer (default: true)
-
    */
   depth?: boolean
 
   /**
-
    * Texture minification filter (default: `LINEAR`)
-
    */
   minFilter?: number
 
   /**
-
    * Texture magnification filter (default: `LINEAR`)
-
    */
   magFilter?: number
 }
 
 /**
-
- * * Resources owned by a texture-backed framebuffer
-
+ * Resources owned by a texture-backed framebuffer
  */
 export interface FramebufferResource {
   framebuffer: WebGLFramebuffer

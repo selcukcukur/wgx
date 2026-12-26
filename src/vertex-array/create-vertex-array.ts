@@ -1,34 +1,26 @@
 import type { BaseOptions } from "../option"
 
 /**
-
- * * Configuration for a vertex attribute stored in an array buffer
-
+ * Configuration for a vertex attribute stored in an array buffer
  */
 export interface VertexAttributeDescriptor {
   /**
-   * * Shader attribute location
+   * Shader attribute location
    */
   location: number
 
   /**
-
-   * * Number of components per vertex
-
+   * Number of components per vertex
    */
   size: number
 
   /**
-
-   * * Component type, for example `context.FLOAT`
-
+   * Component type, for example `context.FLOAT`
    */
   type: number
 
   /**
-
-   * * Source array buffer
-
+   * Source array buffer
    */
   buffer: WebGLBuffer
 
@@ -69,20 +61,16 @@ export interface VertexAttributeDescriptor {
 }
 
 /**
-
- * * Configuration options for creating a WebGL2 vertex array object
-
+ * Configuration options for creating a WebGL2 vertex array object
  */
 export interface VertexArrayOptions extends BaseOptions {
   /**
-   * * Attribute layouts captured by the vertex array
+   * Attribute layouts captured by the vertex array
    */
   attributes: VertexAttributeDescriptor[]
 
   /**
-
-   * * Optional index buffer captured by the vertex array
-
+   * Optional index buffer captured by the vertex array
    */
   indexBuffer?: WebGLBuffer
 }
