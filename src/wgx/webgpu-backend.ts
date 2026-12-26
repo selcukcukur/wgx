@@ -102,6 +102,7 @@ interface WebGPUCommandEncoderLike {
   beginRenderPass(descriptor: unknown): WebGPURenderPassLike
   beginComputePass(descriptor?: unknown): WebGPUComputePassLike
   copyBufferToBuffer(source: WebGPUBufferLike, sourceOffset: number, destination: WebGPUBufferLike, destinationOffset: number, size: number): void
+  copyTextureToBuffer(source: unknown, destination: unknown, copySize: unknown): void
   finish(): unknown
 }
 
@@ -186,6 +187,7 @@ interface WebGPUBindGroupResource extends WGXBindGroup {
 }
 
 const textureUsageFlags = {
+  copySrc          : 0x01,
   copyDst          : 0x02,
   textureBinding   : 0x04,
   storageBinding   : 0x08,
@@ -247,6 +249,7 @@ function resolveStencilFace(face: WGXStencilFaceState | undefined) {
 /** Resolve portable texture usages to WebGPU texture usage flags. */
 function resolveTextureUsage(usage: WGXTextureOptions["usage"]): number {
   let flags = textureUsageFlags.copyDst
+  if (usage?.includes("copy-src")) flags |= textureUsageFlags.copySrc
   if (usage?.includes("texture-binding")) flags |= textureUsageFlags.textureBinding
   if (usage?.includes("storage-binding")) flags |= textureUsageFlags.storageBinding
   if (usage?.includes("render-attachment")) flags |= textureUsageFlags.renderAttachment
@@ -689,6 +692,42 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             { bytesPerRow: region.width * getTextureFormatBytesPerPixel(textureFormat) },
             { width: region.width, height: region.height, depthOrArrayLayers: 1 }
           )
+        },
+
+        async read() {
+          assertDeviceReady()
+          if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          if (!usage.includes("copy-src")) {
+            throw new Error("WGX texture readback requires `copy-src` usage.")
+          }
+
+          const bytesPerPixel = getTextureFormatBytesPerPixel(textureFormat)
+          const tightRowBytes = width * bytesPerPixel
+          const bytesPerRow = Math.ceil(tightRowBytes / 256) * 256
+          const stagingSize = bytesPerRow * height
+          const staging = nativeDevice.createBuffer({
+            size : stagingSize,
+            usage: bufferUsageFlags.mapRead | bufferUsageFlags.copyDst
+          })
+          try {
+            const encoder = nativeDevice.createCommandEncoder()
+            encoder.copyTextureToBuffer(
+              { texture: native },
+              { buffer: staging, bytesPerRow, rowsPerImage: height },
+              { width, height, depthOrArrayLayers: 1 }
+            )
+            nativeDevice.queue.submit([encoder.finish()])
+            await staging.mapAsync("read-only")
+            const mapped = new Uint8Array(staging.getMappedRange())
+            const result = new Uint8Array(tightRowBytes * height)
+            for (let y = 0; y < height; y++) {
+              result.set(mapped.subarray(y * bytesPerRow, y * bytesPerRow + tightRowBytes), y * tightRowBytes)
+            }
+            staging.unmap()
+            return result
+          } finally {
+            staging.destroy()
+          }
         },
 
         destroy() {

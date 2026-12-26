@@ -579,6 +579,37 @@ describe("buffer readback", () => {
     const vertexOnly = wgx.createBuffer({ size: 8, usage: ["vertex"] })
     await expect(vertexOnly.read()).rejects.toThrow("copy-src")
   })
+
+  it("reads texture pixels through a temporary framebuffer on WebGL2", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const texture = wgx.createTexture({
+      width: 4,
+      height: 2,
+      format: "r8unorm",
+      usage: ["copy-src"],
+      data: new Uint8Array(8)
+    })
+    const result = await texture.read()
+
+    expect(result).toBeInstanceOf(Uint8Array)
+    expect(result.byteLength).toBe(8)
+    expect(result[0]).toBe(3)
+    expect(context.createFramebuffer).toHaveBeenCalled()
+    expect(context.framebufferTexture2D).toHaveBeenCalledWith(
+      context.FRAMEBUFFER, context.COLOR_ATTACHMENT0, context.TEXTURE_2D, texture.native, 0
+    )
+    expect(context.readPixels).toHaveBeenCalledWith(
+      0, 0, 4, 2, context.RED, context.UNSIGNED_BYTE, result
+    )
+    expect(context.deleteFramebuffer).toHaveBeenCalled()
+
+    const sampled = wgx.createTexture({ width: 1, height: 1 })
+    await expect(sampled.read()).rejects.toThrow("copy-src")
+  })
 })
 
 describe("device creation failures", () => {

@@ -2,6 +2,7 @@ import { createProgram } from "../program/create-program"
 import { linkProgram } from "../program/link-program"
 import { compileShader } from "../shader/compile-shader"
 import {
+  getTextureFormatBytesPerPixel,
   isPromiseLike,
   validateBindingIndex,
   validateBufferOptions,
@@ -1029,6 +1030,47 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
             textureFormat.type,
             source
           )
+        },
+
+        async read() {
+          assertDeviceReady()
+          if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          if (!usage.includes("copy-src")) {
+            throw new Error("WGX texture readback requires `copy-src` usage.")
+          }
+
+          const framebuffer = context.createFramebuffer()
+          if (!framebuffer) throw new Error("Failed to create WebGL2 framebuffer for texture readback.")
+
+          const previousFramebuffer = state.framebuffer ?? null
+          try {
+            bindFramebuffer(framebuffer)
+            context.framebufferTexture2D(
+              context.FRAMEBUFFER,
+              context.COLOR_ATTACHMENT0,
+              context.TEXTURE_2D,
+              native,
+              0
+            )
+            if (context.checkFramebufferStatus(context.FRAMEBUFFER) !== context.FRAMEBUFFER_COMPLETE) {
+              throw new Error("WGX WebGL2 texture is not readable as a framebuffer attachment.")
+            }
+
+            const bytesPerPixel = getTextureFormatBytesPerPixel(format)
+            const result = new Uint8Array(width * height * bytesPerPixel)
+            context.pixelStorei(context.PACK_ALIGNMENT, 1)
+            context.readPixels(
+              0, 0, width, height,
+              textureFormat.format,
+              textureFormat.type,
+              result
+            )
+            context.pixelStorei(context.PACK_ALIGNMENT, 4)
+            return result
+          } finally {
+            bindFramebuffer(previousFramebuffer)
+            context.deleteFramebuffer(framebuffer)
+          }
         },
 
         destroy() {

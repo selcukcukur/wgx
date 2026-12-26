@@ -78,6 +78,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     MIRRORED_REPEAT           : 0x8370,
     NEAREST                   : 0x2600,
     NEVER                     : 0x0200,
+    PACK_ALIGNMENT            : 0x0d05,
     ONE                       : 1,
     ONE_MINUS_DST_ALPHA       : 0x0305,
     ONE_MINUS_DST_COLOR       : 0x0307,
@@ -222,6 +223,11 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     renderbufferStorage       : mock(),
     shaderSource              : mock(),
     samplerParameteri         : mock(),
+    pixelStorei               : mock(),
+    readPixels                : mock((_x: number, _y: number, width: number, height: number, _format: number, _type: number, pixels: ArrayBufferView) => {
+      const view = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength)
+      for (let i = 0; i < view.length; i++) view[i] = (i * 7 + 3) & 0xff
+    }),
     scissor                   : mock(),
     stencilFuncSeparate       : mock(),
     stencilMask               : mock(),

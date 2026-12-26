@@ -599,7 +599,7 @@ export type WGXTextureFormat =
 /**
  * Portable texture usage flags understood by both WGX backends
  */
-export type WGXTextureUsage = "texture-binding" | "storage-binding" | "render-attachment" | "copy-dst"
+export type WGXTextureUsage = "texture-binding" | "storage-binding" | "render-attachment" | "copy-src" | "copy-dst"
 
 /**
  * Unsigned-byte pixel arrays accepted by portable texture uploads
@@ -688,6 +688,15 @@ export interface WGXTexture {
 
   /** Update a complete or partial texture region */
   write(data: WGXTextureData, options?: WGXTextureWriteOptions): void
+
+  /**
+   * Read back the full texture contents
+   *
+   * Requires the texture to be created with `copy-src` usage. Resolves with
+   * tightly packed pixel data in the declared format once pending writes
+   * have completed.
+   */
+  read(): Promise<Uint8Array>
 
   /** Release the native texture */
   destroy(): void
