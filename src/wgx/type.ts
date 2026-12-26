@@ -852,6 +852,15 @@ export interface WGXSamplerOptions {
   mipmapFilter?: WGXFilterMode
 
   /**
+   * Depth comparison function enabling comparison sampling
+   *
+   * When set, the sampler returns the result of comparing the texture's
+   * depth value against the shader-provided reference value instead of the
+   * raw texel. Used for shadow-map sampling. Requires a depth texture.
+   */
+  compare?: WGXCompareFunction
+
+  /**
    * Horizontal address mode
    *
    * @default clamp-to-edge

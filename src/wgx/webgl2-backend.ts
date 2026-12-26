@@ -1205,6 +1205,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         magFilter = "linear",
         minFilter = "linear",
         mipmapFilter,
+        compare,
         addressModeU = "clamp-to-edge",
         addressModeV = "clamp-to-edge"
       } = samplerOptions
@@ -1213,6 +1214,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
 
       context.samplerParameteri(native, context.TEXTURE_MAG_FILTER, resolveFilterMode(context, magFilter))
       context.samplerParameteri(native, context.TEXTURE_MIN_FILTER, resolveMinFilterMode(context, minFilter, mipmapFilter))
+      if (compare !== undefined) {
+        context.samplerParameteri(native, context.TEXTURE_COMPARE_MODE, context.COMPARE_REF_TO_TEXTURE)
+        context.samplerParameteri(native, context.TEXTURE_COMPARE_FUNC, resolveDepthCompare(context, compare))
+      } else {
+        context.samplerParameteri(native, context.TEXTURE_COMPARE_MODE, context.COMPARE_NONE)
+      }
       context.samplerParameteri(native, context.TEXTURE_WRAP_S, resolveAddressMode(context, addressModeU))
       context.samplerParameteri(native, context.TEXTURE_WRAP_T, resolveAddressMode(context, addressModeV))
 

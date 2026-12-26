@@ -801,6 +801,15 @@ describe("WGX WebGL2 backend", () => {
 
     const flat = wgx.createTexture({ width: 4, height: 4, data: new Uint8Array(64) })
     await expect(flat.generateMipmaps()).rejects.toThrow("more than one mip level")
+
+    wgx.createSampler({ compare: "less-equal" })
+    expect(context.samplerParameteri).toHaveBeenCalledWith(
+      expect.anything(), context.TEXTURE_COMPARE_MODE, context.COMPARE_REF_TO_TEXTURE
+    )
+    expect(context.samplerParameteri).toHaveBeenCalledWith(
+      expect.anything(), context.TEXTURE_COMPARE_FUNC, context.LEQUAL
+    )
+    expect(() => wgx.createSampler({ compare: "cubic" as "less" })).toThrow("compare function")
   })
 })
 

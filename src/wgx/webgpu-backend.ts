@@ -843,6 +843,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         magFilter    : samplerOptions.magFilter ?? "linear",
         minFilter    : samplerOptions.minFilter ?? "linear",
         mipmapFilter : samplerOptions.mipmapFilter ?? "nearest",
+        compare      : samplerOptions.compare,
         addressModeU : samplerOptions.addressModeU ?? "clamp-to-edge",
         addressModeV : samplerOptions.addressModeV ?? "clamp-to-edge",
         label        : samplerOptions.label

@@ -324,6 +324,9 @@ export function validateSamplerOptions(options: WGXSamplerOptions): void {
   if (options.mipmapFilter !== undefined && !filterModes.has(options.mipmapFilter)) {
     throw new Error("WGX sampler mipmap filter is not supported.")
   }
+  if (options.compare !== undefined && !compareFunctions.has(options.compare)) {
+    throw new Error("WGX sampler compare function is not supported.")
+  }
   if (options.addressModeU !== undefined && !addressModes.has(options.addressModeU)) {
     throw new Error("WGX sampler horizontal address mode is not supported.")
   }
