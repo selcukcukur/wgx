@@ -892,6 +892,86 @@ describe("WGX WebGPU backend", () => {
     expect(bindGroup.destroyed).toBe(true)
   })
 
+  it("batches render and compute passes into one queue submission", async () => {
+    let encoderCount = 0
+    const renderPass = {
+      setPipeline: mock(), setVertexBuffer: mock(), setIndexBuffer: mock(),
+      setBindGroup: mock(), setStencilReference: mock(), setViewport: mock(),
+      setScissorRect: mock(), draw: mock(), drawIndexed: mock(), end: mock()
+    }
+    const computePass = {
+      setPipeline: mock(), setBindGroup: mock(), dispatchWorkgroups: mock(), end: mock()
+    }
+    const queue = { writeBuffer: mock(), writeTexture: mock(), submit: mock() }
+    const nativeDevice = {
+      features: { has: mock(() => false) },
+      limits  : {
+        maxTextureDimension2D: 8192,
+        maxColorAttachments: 8,
+        minUniformBufferOffsetAlignment: 256,
+        minStorageBufferOffsetAlignment: 256
+      },
+      queue,
+      createTexture        : mock(() => ({ createView: mock(() => ({ kind: "view" })), destroy: mock() })),
+      createCommandEncoder: mock(() => {
+        const id = ++encoderCount
+        return {
+          beginRenderPass: mock(() => renderPass),
+          beginComputePass: mock(() => computePass),
+          finish: mock(() => ({ kind: "command-buffer", id }))
+        }
+      })
+    }
+    const gpu = {
+      requestAdapter: mock(async () => ({ requestDevice: mock(async () => nativeDevice) })),
+      getPreferredCanvasFormat: mock(() => "bgra8unorm")
+    }
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu })
+
+    const canvasContext = {
+      configure       : mock(),
+      unconfigure     : mock(),
+      getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
+    }
+    const canvas = document.createElement("canvas")
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as unknown as typeof canvas.getContext
+
+    const wgx = await createWGX({ canvas, backend: "webgpu" })
+
+    wgx.render(() => {})
+    expect(queue.submit).toHaveBeenCalledTimes(1)
+    expect(queue.submit).toHaveBeenLastCalledWith([{ kind: "command-buffer", id: 1 }])
+
+    wgx.submit(() => {
+      wgx.render(() => {})
+      wgx.compute(() => {})
+      wgx.render({ clearColor: [0, 0, 0, 1] }, () => {})
+    })
+    expect(queue.submit).toHaveBeenCalledTimes(2)
+    expect(queue.submit).toHaveBeenLastCalledWith([
+      { kind: "command-buffer", id: 2 },
+      { kind: "command-buffer", id: 3 },
+      { kind: "command-buffer", id: 4 }
+    ])
+
+    expect(() => wgx.submit(() => {
+      wgx.submit(() => {})
+    })).toThrow("cannot be nested")
+
+    expect(() => wgx.render(() => {
+      wgx.submit(() => {})
+    })).toThrow("inside a render or compute pass")
+
+    expect(() => wgx.submit(async () => {})).toThrow("must be synchronous")
+
+    expect(() => wgx.submit(() => {
+      wgx.render(() => {})
+      throw new Error("boom")
+    })).toThrow("boom")
+    expect(queue.submit).toHaveBeenCalledTimes(3)
+    expect(queue.submit).toHaveBeenLastCalledWith([{ kind: "command-buffer", id: 6 }])
+  })
+
   it("uploads textures with format-aware byte strides", async () => {
     const nativeTexture = { createView: mock(() => ({ kind: "view" })), destroy: mock() }
     const queue = { writeBuffer: mock(), writeTexture: mock(), submit: mock() }

@@ -290,6 +290,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
   let depthTextureHeight = 0
   let deviceState: "ready" | "lost" | "disposed" = "ready"
   let encodingActive = false
+  let submitActive = false
+  let pendingSubmits: unknown[] = []
   let resolveLost!: (info: WGXDeviceLostInfo) => void
   const lost = new Promise<WGXDeviceLostInfo>(resolve => {
     resolveLost = resolve
@@ -844,7 +846,12 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         nativePass.end()
       }
 
-      nativeDevice.queue.submit([commandEncoder.finish()])
+      const commandBuffer = commandEncoder.finish()
+      if (submitActive) {
+        pendingSubmits.push(commandBuffer)
+      } else {
+        nativeDevice.queue.submit([commandBuffer])
+      }
     },
 
     render(
@@ -1027,7 +1034,34 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         nativePass.end()
       }
 
-      nativeDevice.queue.submit([commandEncoder.finish()])
+      const commandBuffer = commandEncoder.finish()
+      if (submitActive) {
+        pendingSubmits.push(commandBuffer)
+      } else {
+        nativeDevice.queue.submit([commandBuffer])
+      }
+    },
+
+    submit(renderCallback: () => void) {
+      assertDeviceReady()
+      if (!renderCallback) throw new Error("WGX submit callback is required.")
+      if (submitActive) throw new Error("WGX submit calls cannot be nested.")
+      if (encodingActive) throw new Error("WGX submit cannot be called inside a render or compute pass.")
+
+      submitActive = true
+      try {
+        const result = renderCallback()
+        if (isPromiseLike(result)) {
+          throw new Error("WGX submit callback must be synchronous.")
+        }
+      } finally {
+        submitActive = false
+        const pending = pendingSubmits
+        pendingSubmits = []
+        if (pending.length > 0) {
+          nativeDevice.queue.submit(pending)
+        }
+      }
     },
 
     invalidateState() {

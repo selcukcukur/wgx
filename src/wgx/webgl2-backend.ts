@@ -1427,6 +1427,17 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       }
     },
 
+    submit(renderCallback: () => void) {
+      assertDeviceReady()
+      if (!renderCallback) throw new Error("WGX submit callback is required.")
+      if (renderActive) throw new Error("WGX submit cannot be called inside a render pass.")
+
+      const result = renderCallback()
+      if (isPromiseLike(result)) {
+        throw new Error("WGX submit callback must be synchronous.")
+      }
+    },
+
     invalidateState() {
       assertDeviceReady()
       state.program = undefined

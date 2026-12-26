@@ -567,6 +567,27 @@ describe("device creation failures", () => {
     await expect(createWGX({ canvas, backend: "webgl2" })).rejects.toThrow("WebGL2")
     await expect(createWGX({ canvas, backend: "auto" })).rejects.toThrow("WebGPU or WebGL2")
   })
+
+  it("executes submit batches synchronously on WebGL2", async () => {
+    const canvas = document.createElement("canvas")
+    canvas.getContext = mock(() => createWebGL2Mock()) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const order: string[] = []
+    wgx.submit(() => {
+      order.push("first")
+      wgx.render(() => { order.push("render") })
+      order.push("second")
+    })
+    expect(order).toEqual(["first", "render", "second"])
+
+    expect(() => wgx.submit(async () => {})).toThrow("must be synchronous")
+    expect(() => wgx.submit(() => {
+      wgx.render(pass => {
+        wgx.submit(() => {})
+      })
+    })).toThrow("inside a render pass")
+  })
 })
 
 describe("warning handler", () => {

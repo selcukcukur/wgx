@@ -946,6 +946,16 @@ export interface WGXDevice {
   /** Encode and submit one canvas render pass without options */
   render(renderCallback: (pass: WGXRenderPass) => void): void
 
+  /**
+   * Encode multiple render and compute passes and submit them together
+   *
+   * On WebGPU every pass encoded inside the callback shares one queue
+   * submission, matching the wgpu encode-then-submit model. WebGL2 has no
+   * command-buffer concept, so passes still execute immediately and `submit`
+   * only provides the same synchronous batching call shape.
+   */
+  submit(renderCallback: () => void): void
+
   /** Invalidate cached native state after direct backend API mutations */
   invalidateState(): void
 
