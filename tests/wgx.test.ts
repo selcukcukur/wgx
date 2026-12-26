@@ -17,7 +17,7 @@ describe("WGX WebGL2 backend", () => {
   it("falls back to WebGL2 when WebGPU is unavailable", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock((type: string) => type === "webgl2" ? context : null) as typeof canvas.getContext
+    canvas.getContext = mock((type: string) => type === "webgl2" ? context : null) as unknown as typeof canvas.getContext
 
     const wgx = await createWGX({ canvas, backend: "auto" })
 
@@ -30,7 +30,7 @@ describe("WGX WebGL2 backend", () => {
   it("creates, updates, renders, and disposes portable resources", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     const vertices = wgx.createBuffer({
@@ -81,7 +81,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable alignment and vertex layout validation before backend work", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     expect(() => wgx.createBuffer({
@@ -131,7 +131,7 @@ describe("WGX WebGL2 backend", () => {
   it("binds uniform buffers, textures, and samplers through one portable bind group", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     const uniforms = wgx.createBuffer({ size: 256, usage: ["uniform"] })
@@ -179,7 +179,7 @@ describe("WGX WebGL2 backend", () => {
   it("tracks context loss and lets native callers invalidate cached WebGL2 state", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -213,7 +213,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable depth state and depth clears", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -240,7 +240,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable stencil state, references, and clears", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2", webgl2: { stencil: true } })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -282,7 +282,7 @@ describe("WGX WebGL2 backend", () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
     context.getContextAttributes = () => ({ depth: true, stencil: false } as WebGLContextAttributes)
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -296,7 +296,7 @@ describe("WGX WebGL2 backend", () => {
   it("applies portable blend, color-write, and scissor state", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const shader = wgx.createShader({
       webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
@@ -338,7 +338,7 @@ describe("WGX WebGL2 backend", () => {
   it("validates portable vertex draw ranges before backend submission", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const vertices = wgx.createBuffer({ size: 24, usage: ["vertex"] })
     const instances = wgx.createBuffer({ size: 16, usage: ["vertex"] })
@@ -379,7 +379,7 @@ describe("WGX WebGL2 backend", () => {
   it("validates indexed strip formats before backend submission", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const indices = wgx.createBuffer({ size: 16, usage: ["index"] })
     const shader = wgx.createShader({
@@ -412,7 +412,7 @@ describe("WGX WebGL2 backend", () => {
   it("keeps render passes synchronous, scoped, and non-reentrant", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
 
     let escapedPass!: WGXRenderPass
@@ -431,7 +431,7 @@ describe("WGX WebGL2 backend", () => {
   it("renders into portable texture targets and rejects render feedback loops", async () => {
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock(() => context)
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
     const wgx = await createWGX({ canvas, backend: "webgl2" })
     const target = wgx.createTexture({
       width: 64,
@@ -493,8 +493,8 @@ describe("WGX WebGL2 backend", () => {
   it("rejects invalid buffer usage and cross-device resources", async () => {
     const firstCanvas = document.createElement("canvas")
     const secondCanvas = document.createElement("canvas")
-    firstCanvas.getContext = mock(() => createWebGL2Mock())
-    secondCanvas.getContext = mock(() => createWebGL2Mock())
+    firstCanvas.getContext = mock(() => createWebGL2Mock()) as unknown as typeof firstCanvas.getContext
+    secondCanvas.getContext = mock(() => createWebGL2Mock()) as unknown as typeof secondCanvas.getContext
 
     const first = await createWGX({ canvas: firstCanvas, backend: "webgl2" })
     const second = await createWGX({ canvas: secondCanvas, backend: "webgl2" })
@@ -572,7 +572,9 @@ describe("WGX WebGPU backend", () => {
       getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
     }
     const canvas = document.createElement("canvas")
-    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as typeof canvas.getContext
+    canvas.width = 640
+    canvas.height = 480
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as unknown as typeof canvas.getContext
 
     const wgx = await createWGX({ canvas, backend: "auto" })
     const buffer = wgx.createBuffer({
@@ -735,7 +737,7 @@ describe("WGX WebGPU backend", () => {
     })
     const canvas = document.createElement("canvas")
     const context = createWebGL2Mock()
-    canvas.getContext = mock((type: string) => type === "webgl2" ? context : null) as typeof canvas.getContext
+    canvas.getContext = mock((type: string) => type === "webgl2" ? context : null) as unknown as typeof canvas.getContext
 
     const wgx = await createWGX({ canvas, backend: "auto" })
 
