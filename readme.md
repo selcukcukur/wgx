@@ -467,7 +467,9 @@ Creates and tracks an `ARRAY_BUFFER`.
     - `usage` – Buffer usage hint (default: `STATIC_DRAW`)
 
 ```ts
-const positionBuffer = toolkit.createVertexBuffer(positions)
+const positionBuffer = toolkit.createVertexBuffer(positions, {
+  usage: context.DYNAMIC_DRAW
+})
 ```
 
 #### createIndexBuffer
@@ -478,7 +480,9 @@ Creates and tracks an `ELEMENT_ARRAY_BUFFER`.
     - `usage` – Buffer usage hint (default: `STATIC_DRAW`)
 
 ```ts
-const indexBuffer = toolkit.createIndexBuffer(indices)
+const indexBuffer = toolkit.createIndexBuffer(indices, {
+  usage: context.STATIC_DRAW
+})
 ```
 
 #### createProgram
@@ -511,6 +515,14 @@ Creates and tracks a configured 2D texture.
     - `minFilter` / `magFilter` – Filtering modes (default: `context.LINEAR`)
     - `generateMipmap` – Generate mipmaps after upload (default: false)
 
+```ts
+const texture = toolkit.createTexture(image, {
+  wrapS: context.REPEAT,
+  wrapT: context.REPEAT,
+  generateMipmap: true
+})
+```
+
 #### createFramebuffer
 Creates and tracks a texture-backed framebuffer with an optional depth renderbuffer.
 
@@ -519,6 +531,14 @@ Creates and tracks a texture-backed framebuffer with an optional depth renderbuf
     - `depth` – Create a depth renderbuffer (default: true)
     - `internalFormat` / `format` / `type` – Texture formats (default: `RGBA` / `RGBA` / `UNSIGNED_BYTE`)
     - `minFilter` / `magFilter` – Texture filtering (default: `LINEAR`)
+
+```ts
+const framebuffer = toolkit.createFramebuffer({
+  width: 1024,
+  height: 1024,
+  depth: true
+})
+```
 
 #### createVertexArray
 Creates and tracks a WebGL2 vertex array object.
@@ -535,6 +555,19 @@ Creates and tracks a WebGL2 vertex array object.
         - `integer` – Integer attribute binding (default: false)
         - `divisor` – Instancing divisor (default: 0)
     - `indexBuffer` – Optional index buffer captured by the vertex array
+
+```ts
+const vertexArray = toolkit.createVertexArray({
+  attributes: [{
+    location: 0,
+    size: 3,
+    type: context.FLOAT,
+    buffer: positionBuffer,
+    stride: 12
+  }],
+  indexBuffer
+})
+```
 
 #### createMesh
 Creates vertex buffers, an optional index buffer, and a vertex array as one drawable resource.
@@ -556,10 +589,12 @@ const mesh = toolkit.createMesh({
     location: 0,
     size: 3,
     type: context.FLOAT,
-    data: positions
+    data: positions,
+    usage: context.STATIC_DRAW
   }],
   indices,
   indexType: context.UNSIGNED_SHORT,
+  indexUsage: context.STATIC_DRAW,
   count: indices.length
 })
 ```
