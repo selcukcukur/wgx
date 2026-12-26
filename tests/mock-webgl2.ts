@@ -69,6 +69,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     LINES                     : 0x0001,
     LINE_STRIP                : 0x0003,
     MAX_COMBINED_TEXTURE_IMAGE_UNITS: 0x8b4d,
+    MAX_UNIFORM_BLOCK_SIZE      : 0x8a30,
     LINK_STATUS               : 0x8b82,
     MAX_COLOR_ATTACHMENTS     : 0x8cdf,
     MAX                       : 0x8008,
@@ -203,6 +204,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
       if (parameter === 0x8cdf) return 8
       if (parameter === 0x8a34) return 256
       if (parameter === 0x8b4d) return 16
+      if (parameter === 0x8a30) return 65536
       if (parameter === 0x8a2f) return 24
       if (parameter === 0x0ba2) return new Int32Array([1, 2, 3, 4])
       return null

@@ -403,6 +403,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
   const uniformBufferOffsetAlignment = context.getParameter(context.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number
   const maxTextureUnits = context.getParameter(context.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number
   const maxUniformBufferBindings = context.getParameter(context.MAX_UNIFORM_BUFFER_BINDINGS) as number
+  const maxUniformBufferBindingSize = context.getParameter(context.MAX_UNIFORM_BLOCK_SIZE) as number
   const capabilities: WGXCapabilities = {
     depth                        : depthAvailable,
     stencil                      : stencilAvailable,
@@ -411,7 +412,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     maxTextureSize               : Number(maxTextureSize) || 0,
     maxColorAttachments          : Number(maxColorAttachments) || 0,
     uniformBufferOffsetAlignment : Number(uniformBufferOffsetAlignment) || 1,
-    storageBufferOffsetAlignment : 0
+    storageBufferOffsetAlignment : 0,
+    maxUniformBufferBindingSize  : Number(maxUniformBufferBindingSize) || 0,
+    maxStorageBufferBindingSize  : 0
   }
 
   // Keep ownership checks centralized so resources cannot cross WGX devices.
@@ -1184,6 +1187,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
             size,
             capabilities.uniformBufferOffsetAlignment
           )
+          if (size > capabilities.maxUniformBufferBindingSize) {
+            throw new Error("WGX bind-group buffer binding exceeds the backend binding-size limit.")
+          }
 
           const blockIndex = context.getUniformBlockIndex(pipeline.native, entry.webgl2.uniformBlock)
           if (blockIndex === context.INVALID_INDEX) {

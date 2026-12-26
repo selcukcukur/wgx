@@ -121,6 +121,8 @@ interface WebGPUDeviceLike {
     readonly maxColorAttachments?: number
     readonly minUniformBufferOffsetAlignment?: number
     readonly minStorageBufferOffsetAlignment?: number
+    readonly maxUniformBufferBindingSize?: number
+    readonly maxStorageBufferBindingSize?: number
   }
   readonly queue: WebGPUQueueLike
   createBuffer(descriptor: unknown): WebGPUBufferLike
@@ -349,7 +351,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
     maxTextureSize               : Number(nativeDevice.limits.maxTextureDimension2D) || 0,
     maxColorAttachments          : Number(nativeDevice.limits.maxColorAttachments) || 0,
     uniformBufferOffsetAlignment : Number(nativeDevice.limits.minUniformBufferOffsetAlignment) || 1,
-    storageBufferOffsetAlignment : Number(nativeDevice.limits.minStorageBufferOffsetAlignment) || 1
+    storageBufferOffsetAlignment : Number(nativeDevice.limits.minStorageBufferOffsetAlignment) || 1,
+    maxUniformBufferBindingSize  : Number(nativeDevice.limits.maxUniformBufferBindingSize) || 65536,
+    maxStorageBufferBindingSize  : Number(nativeDevice.limits.maxStorageBufferBindingSize) || 134217728
   }
 
   const assertBuffer = (buffer: WGXBuffer): WebGPUBufferResource => {
@@ -810,6 +814,12 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
               ? capabilities.uniformBufferOffsetAlignment
               : capabilities.storageBufferOffsetAlignment
           )
+          const maxBindingSize = isUniform
+            ? capabilities.maxUniformBufferBindingSize
+            : capabilities.maxStorageBufferBindingSize
+          if (size > maxBindingSize) {
+            throw new Error("WGX bind-group buffer binding exceeds the backend binding-size limit.")
+          }
 
           entries.push({ binding: entry.binding, resource: { buffer: buffer.native, offset, size } })
           resources.push(buffer)

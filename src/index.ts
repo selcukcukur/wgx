@@ -158,6 +158,7 @@ export type {
   WGXDevice,
   WGXDeviceLostInfo,
   WGXDeviceState,
+  WGXErrorFilter,
   WGXIndexFormat,
   WGXPrimitiveTopology,
   WGXRenderOptions,

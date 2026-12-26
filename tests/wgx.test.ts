@@ -156,6 +156,13 @@ describe("WGX WebGL2 backend", () => {
       ]
     })
 
+    const oversized = wgx.createBuffer({ size: 70000, usage: ["uniform"] })
+    expect(() => wgx.createBindGroup({
+      pipeline,
+      index: 1,
+      entries: [{ binding: 0, buffer: oversized, webgl2: { uniformBlock: "Globals" } }]
+    })).toThrow("binding-size limit")
+
     wgx.render(pass => {
       pass.setPipeline(pipeline)
       pass.setBindGroup(0, bindGroup)

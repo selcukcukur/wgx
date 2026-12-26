@@ -273,6 +273,18 @@ export interface WGXCapabilities {
    * Backends without compute support report `0`.
    */
   readonly storageBufferOffsetAlignment: number
+
+  /**
+   * Maximum byte size accepted for one uniform-buffer binding
+   */
+  readonly maxUniformBufferBindingSize: number
+
+  /**
+   * Maximum byte size accepted for one storage-buffer binding
+   *
+   * Backends without compute support report `0`.
+   */
+  readonly maxStorageBufferBindingSize: number
 }
 
 /**
