@@ -78,6 +78,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     MIRRORED_REPEAT           : 0x8370,
     NEAREST                   : 0x2600,
     NEVER                     : 0x0200,
+    NO_ERROR                  : 0,
     PACK_ALIGNMENT            : 0x0d05,
     ONE                       : 1,
     ONE_MINUS_DST_ALPHA       : 0x0305,
@@ -193,6 +194,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     frontFace                 : mock(),
     generateMipmap            : mock(),
     getContextAttributes      : mock(() => ({ depth: true, stencil: true })),
+    getError                 : mock(() => 0),
     getExtension              : mock(() => null),
     getParameter              : mock((parameter: number) => {
       if (parameter === 0x8894) return arrayBuffer

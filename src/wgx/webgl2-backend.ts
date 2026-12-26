@@ -44,6 +44,7 @@ import type {
   WGXComputePipelineOptions,
   WGXDevice,
   WGXDeviceLostInfo,
+  WGXErrorFilter,
   WGXIndexFormat,
   WGXPrimitiveTopology,
   WGXRenderOptions,
@@ -1502,6 +1503,17 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (isPromiseLike(result)) {
         throw new Error("WGX submit callback must be synchronous.")
       }
+    },
+
+    pushErrorScope(_filter?: WGXErrorFilter) {
+      assertDeviceReady()
+    },
+
+    async popErrorScope() {
+      assertDeviceReady()
+      const code = context.getError()
+      if (!code || code === context.NO_ERROR) return null
+      return { message: `WebGL2 error 0x${code.toString(16)}` }
     },
 
     invalidateState() {

@@ -38,6 +38,7 @@ import type {
   WGXComputePipelineOptions,
   WGXDevice,
   WGXDeviceLostInfo,
+  WGXErrorFilter,
   WGXIndexFormat,
   WGXRenderOptions,
   WGXRenderPass,
@@ -130,6 +131,8 @@ interface WebGPUDeviceLike {
   createSampler(descriptor: unknown): WebGPUSamplerLike
   createBindGroup(descriptor: unknown): WebGPUBindGroupLike
   createCommandEncoder(): WebGPUCommandEncoderLike
+  pushErrorScope(mode: string): void
+  popErrorScope(): Promise<{ message: string } | null>
 }
 
 interface WebGPUAdapterLike {
@@ -1132,6 +1135,17 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           nativeDevice.queue.submit(pending)
         }
       }
+    },
+
+    pushErrorScope(filter: WGXErrorFilter = "validation") {
+      assertDeviceReady()
+      nativeDevice.pushErrorScope(filter)
+    },
+
+    async popErrorScope() {
+      assertDeviceReady()
+      const error = await nativeDevice.popErrorScope()
+      return error ? { message: error.message } : null
     },
 
     invalidateState() {

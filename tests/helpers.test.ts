@@ -641,6 +641,19 @@ describe("device creation failures", () => {
       })
     })).toThrow("inside a render pass")
   })
+
+  it("drains pending GL errors through popErrorScope", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    wgx.pushErrorScope("validation")
+    await expect(wgx.popErrorScope()).resolves.toBeNull()
+
+    context.getError = mock(() => 0x0502)
+    await expect(wgx.popErrorScope()).resolves.toEqual({ message: "WebGL2 error 0x502" })
+  })
 })
 
 describe("warning handler", () => {

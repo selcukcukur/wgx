@@ -919,6 +919,8 @@ describe("WGX WebGPU backend", () => {
       },
       queue,
       createTexture        : mock(() => ({ createView: mock(() => ({ kind: "view" })), destroy: mock() })),
+      pushErrorScope       : mock(),
+      popErrorScope        : mock(async () => ({ message: "validation failed" })),
       createCommandEncoder: mock(() => {
         const id = ++encoderCount
         return {
@@ -976,6 +978,12 @@ describe("WGX WebGPU backend", () => {
     })).toThrow("boom")
     expect(queue.submit).toHaveBeenCalledTimes(3)
     expect(queue.submit).toHaveBeenLastCalledWith([{ kind: "command-buffer", id: 6 }])
+
+    wgx.pushErrorScope("out-of-memory")
+    expect(nativeDevice.pushErrorScope).toHaveBeenCalledWith("out-of-memory")
+    await expect(wgx.popErrorScope()).resolves.toEqual({ message: "validation failed" })
+    nativeDevice.popErrorScope = mock(async () => null)
+    await expect(wgx.popErrorScope()).resolves.toBeNull()
   })
 
   it("uploads textures with format-aware byte strides", async () => {

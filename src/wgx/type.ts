@@ -210,6 +210,11 @@ export interface WGXDepthState {
 export type WGXDeviceState = "ready" | "lost" | "disposed"
 
 /**
+ * Error categories understood by WebGPU error scopes
+ */
+export type WGXErrorFilter = "validation" | "out-of-memory" | "internal"
+
+/**
  * Information reported when the active graphics device is lost
  */
 export interface WGXDeviceLostInfo {
@@ -973,6 +978,23 @@ export interface WGXDevice {
    * only provides the same synchronous batching call shape.
    */
   submit(renderCallback: () => void): void
+
+  /**
+   * Push an error scope for capturing backend validation errors
+   *
+   * On WebGPU this maps to `GPUDevice.pushErrorScope`. On WebGL2 error
+   * scopes do not exist, so this is a validated no-op and `popErrorScope`
+   * drains pending `gl.getError()` flags instead.
+   */
+  pushErrorScope(filter?: WGXErrorFilter): void
+
+  /**
+   * Pop the innermost error scope and resolve with the first captured error
+   *
+   * Resolves with `null` when no error was captured. On WebGL2 this consumes
+   * pending GL error flags and reports the first one as a message.
+   */
+  popErrorScope(): Promise<{ message: string } | null>
 
   /** Invalidate cached native state after direct backend API mutations */
   invalidateState(): void
