@@ -15,7 +15,7 @@ export interface TextureOptions extends BaseOptions {
  * Create and initialize a 2D texture
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context
+ * - `context` – Target WebGL2 rendering context
  * - `image` – Source image (HTMLImageElement, HTMLCanvasElement, HTMLVideoElement, HTMLCanvasElement, etc.)
  * - `options` – Optional texture configuration:
  *   - `internalFormat` – Internal format (default: `context.RGBA`)

@@ -1,10 +1,10 @@
 import type { BufferOptions } from "./create-buffer"
 
 /**
- * Partially update an existing WebGL buffer with new data
+ * Partially update an existing WebGL2 buffer with new data
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `buffer` – Existing buffer to update
  * - `options` – Buffer configuration
  *    - `target` – Buffer target (e.g. `context.ARRAY_BUFFER`)
@@ -61,7 +61,7 @@ export function updateBufferPartial(
 
   // If strict mode is enabled, verify binding
   if (strict && context.getParameter(bindingParam) !== buffer) {
-    throw new Error(`Failed to bind WebGL buffer (target=${target}).`)
+    throw new Error(`Failed to bind WebGL2 buffer (target=${target}).`)
   }
 
   // Partially update the buffer contents starting at the given offset

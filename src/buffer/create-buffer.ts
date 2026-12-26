@@ -2,7 +2,7 @@ import type { BaseOptions } from "../option"
 import { updateBuffer } from "./update-buffer"
 
 /**
- * Configuration options for creating a WebGL buffer
+ * Configuration options for creating a WebGL2 buffer
  */
 export interface BufferOptions extends BaseOptions {
   /**
@@ -24,10 +24,10 @@ export interface BufferOptions extends BaseOptions {
 }
 
 /**
- * Create a generic WebGL buffer and upload data
+ * Create a generic WebGL2 buffer and upload data
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `options` – Buffer configuration
  *    - `target` – Buffer target (`ARRAY_BUFFER` or `ELEMENT_ARRAY_BUFFER`)
  *    - `data` – Vertex or index data (typed array)
@@ -82,8 +82,8 @@ export function createBuffer(
     // In strict mode, throw an error if buffer creation fails
     if (strict) {
       throw new Error(
-        `Failed to create WebGL buffer (target=${target}).
-         This usually indicates that the WebGL context is lost or resources are exhausted.`
+        `Failed to create WebGL2 buffer (target=${target}).
+         This usually indicates that the WebGL2 context is lost or resources are exhausted.`
       )
     }
     // In silent mode, return null instead of throwing

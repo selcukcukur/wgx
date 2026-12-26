@@ -2,10 +2,10 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Validate a linked WebGL program
+ * Validate a linked WebGL2 program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2)
+ * - `context` – WebGL2 rendering context
  * - `program` – Program object to validate
  * - `options` – Optional configuration
  *    - `strict` – Throw error if validation fails (default: false)

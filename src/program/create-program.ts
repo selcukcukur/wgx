@@ -2,10 +2,10 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Create a new WebGL program object
+ * Create a new WebGL2 program object
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `options` – Optional configuration
  *    - `strict` – Throw error if creation fails (default: false)
  *

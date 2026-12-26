@@ -5,7 +5,7 @@ import { createBuffer } from "./create-buffer"
  * Create an index buffer for a cube
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer cannot be created (default: false)
  *

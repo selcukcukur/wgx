@@ -2,9 +2,9 @@ import { parseSource } from "./parse-source"
 import { parseContext } from "./parse-context"
 
 /**
- * Structured context object for WebGL errors
+ * Structured context object for WebGL2 errors
  */
-export type WebGLErrorContext = {
+export type WebGL2ErrorContext = {
   /**
    * Operation being performed when the error occurred (e.g. "compilation", "linking", "binding")
    */
@@ -37,10 +37,10 @@ export type WebGLErrorContext = {
 }
 
 /**
- * Enumerated subject types for WebGL errors
+ * Enumerated subject types for WebGL2 errors
  */
-export type WebGLErrorType =
-  | "webgl"
+export type WebGL2ErrorType =
+  | "webgl2"
   | "shader"
   | "program"
   | "buffer"
@@ -54,11 +54,11 @@ export type WebGLErrorType =
  *
  * **Parameters**
  * - `subject` – Error subject (shader, program, buffer, attribute, uniform, texture, canvas)
- * - `context` – Object containing error details, typed as `WebGLErrorContext`
+ * - `context` – Object containing error details, typed as `WebGL2ErrorContext`
  *
  * **Usage**
  * ```ts
- * throw new WebGLError("shader", {
+ * throw new WebGL2Error("shader", {
  *   action: "compilation",
  *   result: "GLSL source could not be compiled",
  *   details: "unexpected token"
@@ -76,8 +76,8 @@ export type WebGLErrorType =
  * - column    : 13
  * ```
  */
-export class WebGLError extends Error {
-  constructor(subject: string, context: WebGLErrorContext) {
+export class WebGL2Error extends Error {
+  constructor(subject: string, context: WebGL2ErrorContext) {
     // Enrich context with file/line/column info
     Object.assign(context, parseSource())
 
@@ -85,15 +85,15 @@ export class WebGLError extends Error {
     const message = parseContext(subject, "error", context)
 
     super(message)
-    this.name = "WebGLError"
+    this.name = "WebGL2Error"
   }
 }
 
 /**
  * Error thrown when a shader operation fails
  */
-export class ShaderError extends WebGLError {
-  constructor(context: WebGLErrorContext) {
+export class ShaderError extends WebGL2Error {
+  constructor(context: WebGL2ErrorContext) {
     super("Shader", context)
     this.name = "ShaderError"
   }
@@ -102,8 +102,8 @@ export class ShaderError extends WebGLError {
 /**
  * Error thrown when a program operation fails
  */
-export class ProgramError extends WebGLError {
-  constructor(context: WebGLErrorContext) {
+export class ProgramError extends WebGL2Error {
+  constructor(context: WebGL2ErrorContext) {
     super("Program", context)
     this.name = "ProgramError"
   }
@@ -112,8 +112,8 @@ export class ProgramError extends WebGLError {
 /**
  * Error thrown when a buffer operation fails
  */
-export class BufferError extends WebGLError {
-  constructor(context: WebGLErrorContext) {
+export class BufferError extends WebGL2Error {
+  constructor(context: WebGL2ErrorContext) {
     super("Buffer", context)
     this.name = "BufferError"
   }
@@ -122,8 +122,8 @@ export class BufferError extends WebGLError {
 /**
  * Error thrown when an attribute operation fails
  */
-export class AttributeError extends WebGLError {
-  constructor(context: WebGLErrorContext) {
+export class AttributeError extends WebGL2Error {
+  constructor(context: WebGL2ErrorContext) {
     super("Attribute", context)
     this.name = "AttributeError"
   }
@@ -132,8 +132,8 @@ export class AttributeError extends WebGLError {
 /**
  * Error thrown when a uniform operation fails
  */
-export class UniformError extends WebGLError {
-  constructor(context: WebGLErrorContext) {
+export class UniformError extends WebGL2Error {
+  constructor(context: WebGL2ErrorContext) {
     super("Uniform", context)
     this.name = "UniformError"
   }
@@ -142,8 +142,8 @@ export class UniformError extends WebGLError {
 /**
  * Error thrown when a texture operation fails
  */
-export class TextureError extends WebGLError {
-  constructor(context: WebGLErrorContext) {
+export class TextureError extends WebGL2Error {
+  constructor(context: WebGL2ErrorContext) {
     super("Texture", context)
     this.name = "TextureError"
   }
@@ -152,8 +152,8 @@ export class TextureError extends WebGLError {
 /**
  * Error thrown when a canvas operation fails
  */
-export class CanvasError extends WebGLError {
-  constructor(context: WebGLErrorContext) {
+export class CanvasError extends WebGL2Error {
+  constructor(context: WebGL2ErrorContext) {
     super("Canvas", context)
     this.name = "CanvasError"
   }
@@ -163,8 +163,8 @@ export class CanvasError extends WebGLError {
  * Centralized error handling
  *
  * **Parameters**
- * - `subject`  – Error subject (`"shader" | "program" | "buffer" | "attribute" | "uniform" | "texture" | "canvas" | "webgl"`)
- * - `context`  – Error details object typed as `WebGLErrorContext`
+ * - `subject`  – Error subject (`"shader" | "program" | "buffer" | "attribute" | "uniform" | "texture" | "canvas" | "webgl2"`)
+ * - `context`  – Error details object typed as `WebGL2ErrorContext`
  * - `strict`   – Whether to throw an error (`true`) or return `false` (`false`)
  *
  * **Usage**
@@ -180,9 +180,9 @@ export class CanvasError extends WebGLError {
  *   strict: true
  * })
  *
- * // General WebGL error (e.g. WebGL2 not supported)
+ * // General WebGL2 error (e.g. WebGL2 not supported)
  * handleError({
- *   subject: "webgl",
+ *   subject: "webgl2",
  *   context: {
  *     action: "initialization",
  *     result: "WebGL2 not supported in this environment"
@@ -196,8 +196,8 @@ export function handleError({
   context,
   strict = false
 }: {
-  subject: WebGLErrorType
-  context: WebGLErrorContext
+  subject: WebGL2ErrorType
+  context: WebGL2ErrorContext
   strict?: boolean
 }): void {
   // If strict is false → skip silently, do nothing
@@ -226,8 +226,8 @@ export function handleError({
     case "canvas":
       // Canvas initialization or rendering error
       throw new CanvasError(context)
-    case "webgl":
-      // General WebGL environment error
-      throw new WebGLError("WebGL", context)
+    case "webgl2":
+      // General WebGL2 environment error
+      throw new WebGL2Error("WebGL2", context)
   }
 }

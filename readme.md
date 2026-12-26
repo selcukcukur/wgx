@@ -664,7 +664,7 @@ This section documents the helper functions for managing vertex attributes, incl
 #### bindAttribute
 Binds a vertex attribute to the currently bound buffer and defines how data is read.
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Attribute binding configuration
     - `name` – Attribute name in the shader (e.g. `"aPosition"`)
@@ -721,7 +721,7 @@ bindAttribute(context, program, {
 #### disableAttribute
 Disables a vertex attribute in the currently linked shader program.
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Attribute disabling configuration
     - `name` – Attribute name in the shader (e.g. `"aTexCoord"`)
@@ -741,7 +741,7 @@ disableAttribute(context, program, {
 #### enableAttribute
 Enables a vertex attribute in the currently linked shader program.
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Attribute enabling configuration
     - `name` – Attribute name in the shader (e.g. `"aPosition"`)
@@ -761,7 +761,7 @@ enableAttribute(context, program, {
 #### validateAttribute
 Validates a vertex attribute by checking its location in the linked shader program.
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Validation configuration
     - `name` – Attribute name in the shader (e.g. `"aPosition"`)
@@ -792,9 +792,9 @@ and binding buffers.
 ### API
 
 #### createBuffer
-Creates a generic WebGL buffer and uploads data.
+Creates a generic WebGL2 buffer and uploads data.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `options` – Buffer configuration
     - `target` – Buffer target (`ARRAY_BUFFER` or `ELEMENT_ARRAY_BUFFER`)
     - `data` – Vertex or index data (typed array)
@@ -829,7 +829,7 @@ const vboDynamic = createBuffer(context, {
 #### createQuadBuffer
 Creates a buffer for a full‑screen quad.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `position` – Attribute location index for vertex positions
 - `options` – Optional configuration
     - `strict` – Throw error if buffer cannot be created (default: false)
@@ -853,7 +853,7 @@ context.drawElements(context.TRIANGLES, 6, context.UNSIGNED_SHORT, 0)
 #### createQuadIndexBuffer
 Creates an index buffer for a full‑screen quad.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `options` – Optional configuration
     - `strict` – Throw error if buffer cannot be created (default: false)
 
@@ -872,7 +872,7 @@ context.drawElements(context.TRIANGLES, 6, context.UNSIGNED_SHORT, 0)
 #### createTriangleBuffer
 Creates a buffer for a full‑screen triangle.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `position` – Attribute location index for vertex positions
 - `options` – Optional configuration
     - `strict` – Throw error if buffer cannot be created (default: false)
@@ -891,7 +891,7 @@ context.drawArrays(context.TRIANGLES, 0, 3)
 #### createTriangleIndexBuffer
 Creates an index buffer for a full‑screen triangle.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `options` – Optional configuration
     - `strict` – Throw error if buffer cannot be created (default: false)
 
@@ -910,7 +910,7 @@ context.drawElements(context.TRIANGLES, 3, context.UNSIGNED_SHORT, 0)
 #### createCubeBuffer
 Creates a buffer for a unit cube.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `position` – Attribute location index for vertex positions
 - `options` – Optional configuration
     - `strict` – Throw error if buffer cannot be created (default: false)
@@ -931,7 +931,7 @@ context.drawElements(context.TRIANGLES, 36, context.UNSIGNED_SHORT, 0)
 #### createCubeIndexBuffer
 Creates an index buffer for a cube.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `options` – Optional configuration
     - `strict` – Throw error if buffer cannot be created (default: false)
 
@@ -950,9 +950,9 @@ context.drawElements(context.TRIANGLES, 36, context.UNSIGNED_SHORT, 0)
 
 
 #### updateBuffer
-Updates an existing WebGL buffer with new data.
+Updates an existing WebGL2 buffer with new data.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `buffer` – Existing buffer to update
 - `options` – Buffer configuration
     - `target` – Buffer target (`ARRAY_BUFFER` or `ELEMENT_ARRAY_BUFFER`)
@@ -986,9 +986,9 @@ updateBuffer(context, vbo, {
 
 
 #### updateBufferPartial
-Partially updates an existing WebGL buffer with new data.
+Partially updates an existing WebGL2 buffer with new data.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `buffer` – Existing buffer to update
 - `options` – Buffer configuration
     - `target` – Buffer target (`ARRAY_BUFFER` or `ELEMENT_ARRAY_BUFFER`)
@@ -1017,9 +1017,9 @@ updateBufferPartial(context, vbo, {
 
 
 #### deleteBuffer
-Deletes a WebGL buffer and frees GPU memory.
+Deletes a WebGL2 buffer and frees GPU memory.
 
-- `context` – WebGL rendering context
+- `context` – WebGL2 rendering context
 - `buffer` – Buffer object to delete
 - `options` – Optional configuration
     - `strict` – Throw error if buffer deletion fails (default: false)
@@ -1039,7 +1039,7 @@ deleteBuffer(context, ibo)
 ## Canvas
 
 By centralizing context creation and resize logic, it provides a unified, predictable API for
-obtaining WebGL contexts and managing canvas scaling. This reduces repetitive setup code, ensures
+obtaining WebGL2 contexts and managing canvas scaling. This reduces repetitive setup code, ensures
 consistent handling of device pixel ratios, and simplifies error management with optional strict mode.
 
 ### API
@@ -1117,7 +1117,7 @@ simplifies error management with optional strict mode.
 #### setUniform1
 Sets a single‑component uniform (float, int, boolean, or array).
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -1148,7 +1148,7 @@ setUniform1(context, program, { name: "uMissing", value: 0, strict: true })
 #### setUniform2
 Sets a two‑component uniform (vec2).
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -1198,7 +1198,7 @@ setUniform2(context, program, {
 #### setUniform3
 Sets a three‑component uniform (vec3).
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -1248,7 +1248,7 @@ setUniform3(context, program, {
 #### setUniform4
 Sets a four‑component uniform (vec4).
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Uniform configuration
     - `name` – Uniform name in the shader
@@ -1354,7 +1354,7 @@ setUniformBuffer(context, {
 #### setUniformMatrix
 Sets matrix uniforms (mat2, mat3, mat4, and WebGL2 non‑square variants).
 
-- `context` – WebGL rendering context (WebGL2 required for non‑square matrices)
+- `context` – WebGL2 rendering context (WebGL2 required for non‑square matrices)
 - `program` – Linked shader program
 - `options` – Matrix uniform configuration
     - `name` – Uniform name in the shader
@@ -1409,7 +1409,7 @@ setUniformMatrix(gl2Context, program, { name: "uMat4x3", matrix: mat4x3 })
 #### setUniformSampler
 Sets a sampler uniform (texture unit binding).
 
-- `context` – WebGL rendering context (WebGL2)
+- `context` – WebGL2 rendering context (WebGL2)
 - `program` – Linked shader program
 - `options` – Sampler uniform configuration
     - `name` – Sampler uniform name in the shader (e.g. `"uTexture"`)

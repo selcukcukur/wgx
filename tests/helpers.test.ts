@@ -73,9 +73,9 @@ describe("primitive buffers", () => {
     context.createBuffer = mock(() => null) as unknown as typeof context.createBuffer
 
     expect(createTriangleBuffer(context, 0)).toBeNull()
-    expect(() => createQuadBuffer(context, 0, { strict: true })).toThrow("Failed to create WebGL buffer")
+    expect(() => createQuadBuffer(context, 0, { strict: true })).toThrow("Failed to create WebGL2 buffer")
     expect(createTriangleIndexBuffer(context)).toBeNull()
-    expect(() => createCubeIndexBuffer(context, { strict: true })).toThrow("Failed to create WebGL buffer")
+    expect(() => createCubeIndexBuffer(context, { strict: true })).toThrow("Failed to create WebGL2 buffer")
   })
 })
 
@@ -539,10 +539,10 @@ describe("error handler subjects", () => {
     expect(() => handleError({ subject: "uniform", context, ...strict })).toThrow("Uniform")
     expect(() => handleError({ subject: "texture", context, ...strict })).toThrow("Texture")
     expect(() => handleError({ subject: "canvas", context, ...strict })).toThrow("Canvas")
-    expect(() => handleError({ subject: "webgl", context, ...strict })).toThrow("WebGL")
+    expect(() => handleError({ subject: "webgl2", context, ...strict })).toThrow("WebGL")
     expect(() => handleError({ subject: "shader", context, ...strict })).toThrow("Shader")
     expect(() => handleError({ subject: "program", context, ...strict })).toThrow("Program")
-    handleError({ subject: "webgl", context, strict: false })
+    handleError({ subject: "webgl2", context, strict: false })
   })
 })
 
@@ -661,14 +661,14 @@ describe("warning handler", () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {})
 
     handleWarning({
-      subject: "webgl",
+      subject: "webgl2",
       context: { action: "test", result: "silent" },
       strict: false
     })
     expect(warn).not.toHaveBeenCalled()
 
     handleWarning({
-      subject: "webgl",
+      subject: "webgl2",
       context: { action: "test", result: "loud", details: "extra" },
       strict: true
     })

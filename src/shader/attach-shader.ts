@@ -2,11 +2,11 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Attach a compiled shader to a WebGL program
+ * Attach a compiled shader to a WebGL2 program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2)
- * - `program` – Target WebGL program
+ * - `context` – WebGL2 rendering context
+ * - `program` – Target WebGL2 program
  * - `shader` – Compiled shader to attach
  * - `options` – Optional configuration
  *    - `strict` – Throw error if shader or program is null (default: false)

@@ -5,7 +5,7 @@ import { createBuffer } from "./create-buffer"
  * Create a buffer for a full‑screen quad
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `position` – Attribute location index for vertex positions
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer cannot be created (default: false)

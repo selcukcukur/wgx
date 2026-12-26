@@ -2,10 +2,10 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Delete a WebGL shader object and free GPU resources
+ * Delete a WebGL2 shader object and free GPU resources
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2)
+ * - `context` – WebGL2 rendering context
  * - `shader` – Shader object to delete
  * - `options` – Optional configuration
  *    - `strict` – Throw error if shader is null or deletion fails (default: false)

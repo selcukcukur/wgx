@@ -2,9 +2,9 @@ import { parseSource } from "./parse-source"
 import { parseContext } from "./parse-context"
 
 /**
- * Context object for WebGL warnings
+ * Context object for WebGL2 warnings
  */
-export type WebGLWarningContext = {
+export type WebGL2WarningContext = {
   /**
    * Operation being performed when the error occurred (e.g. "compilation", "linking", "binding")
    */
@@ -37,10 +37,10 @@ export type WebGLWarningContext = {
 }
 
 /**
- * Enumerated subject types for WebGL warnings
+ * Enumerated subject types for WebGL2 warnings
  */
-export type WebGLWarningType =
-  | "webgl"
+export type WebGL2WarningType =
+  | "webgl2"
   | "shader"
   | "program"
   | "buffer"
@@ -50,11 +50,11 @@ export type WebGLWarningType =
   | "canvas"
 
 /**
- * Centralized warning handler for WebGL operations
+ * Centralized warning handler for WebGL2 operations
  *
  * **Parameters**
- * - `subject` – Warning subject (`"shader" | "program" | "buffer" | "attribute" | "uniform" | "texture" | "canvas" | "webgl"`)
- * - `context` – Warning details object typed as `WebGLWarningContext`
+ * - `subject` – Warning subject (`"shader" | "program" | "buffer" | "attribute" | "uniform" | "texture" | "canvas" | "webgl2"`)
+ * - `context` – Warning details object typed as `WebGL2WarningContext`
  *    - `action`  – Operation being performed (e.g. "binding", "initialization")
  *    - `result`  – Short description of the warning
  *    - `details` – Additional information (optional)
@@ -104,8 +104,8 @@ export function handleWarning({
   context,
   strict = false
 }: {
-  subject: WebGLWarningType
-  context: WebGLWarningContext
+  subject: WebGL2WarningType
+  context: WebGL2WarningContext
   strict?: boolean
 }): void {
   // If strict is false → skip silently, do nothing

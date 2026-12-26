@@ -1,7 +1,7 @@
 const uniformLocations = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>()
 
 /**
- * Resolve and cache a uniform location for a linked WebGL program
+ * Resolve and cache a uniform location for a linked WebGL2 program
  *
  * **Parameters**
  * - `context` – Target WebGL2 rendering context

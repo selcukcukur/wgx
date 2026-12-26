@@ -31,7 +31,7 @@ describe("resources", () => {
     const options = { target: context.ARRAY_BUFFER, data: new Float32Array() }
 
     expect(createBuffer(context, options)).toBeNull()
-    expect(() => createBuffer(context, { ...options, strict: true })).toThrow("Failed to create WebGL buffer")
+    expect(() => createBuffer(context, { ...options, strict: true })).toThrow("Failed to create WebGL2 buffer")
   })
 
   it("updates complete and partial buffer data", () => {

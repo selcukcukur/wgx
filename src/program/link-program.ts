@@ -8,10 +8,10 @@ export interface LinkProgramOptions extends BaseOptions {
 }
 
 /**
- * Attach shaders, link, and validate a WebGL program
+ * Attach shaders, link, and validate a WebGL2 program
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `program` – Program object created with `createProgram`
  * - `options` – Program configuration
  *    - `vertexShader` – Compiled vertex shader

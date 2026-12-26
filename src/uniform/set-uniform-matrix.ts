@@ -25,10 +25,10 @@ export interface UniformMatrixOptions extends BaseOptions {
 }
 
 /**
- * Set a matrix uniform (mat2, mat3, mat4, or WebGL2 non-square variants) in a WebGL shader program
+ * Set a matrix uniform (mat2, mat3, mat4, or WebGL2 non-square variants) in a WebGL2 shader program
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2 required for non-square matrices)
+ * - `context` – Target WebGL2 rendering context (WebGL2 required for non-square matrices)
  * - `program` – Linked shader program
  * - `options` – Configuration object
  *    - `name` – Uniform name in the shader
@@ -129,7 +129,7 @@ export function setUniformMatrix(
     return
   }
 
-  // Dispatch to the correct WebGL function based on the uniform type
+  // Dispatch to the correct WebGL2 function based on the uniform type
   switch (uniformInfo.type) {
     // Square matrices (available in WebGL2)
     case context.FLOAT_MAT2:

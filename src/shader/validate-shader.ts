@@ -2,10 +2,10 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Validate whether a WebGL shader compiled successfully
+ * Validate whether a WebGL2 shader compiled successfully
  *
  * **Parameters**
- * - `context` – WebGL rendering context
+ * - `context` – WebGL2 rendering context
  * - `shader` – Shader object to validate
  * - `options` – Optional configuration
  *    - `strict` – Throw error if validation fails (default: false)
@@ -47,7 +47,7 @@ export function validateShader(
     return false
   }
 
-  // Query compilation status from WebGL
+  // Query compilation status from WebGL2
   const status = context.getShaderParameter(shader, context.COMPILE_STATUS)
 
   // Compilation failed → report error with detailed info log

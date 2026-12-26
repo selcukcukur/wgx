@@ -2,7 +2,7 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Configuration options for creating a WebGL shader object
+ * Configuration options for creating a WebGL2 shader object
  */
 export interface CreateShaderOptions extends BaseOptions {
   /**
@@ -12,10 +12,10 @@ export interface CreateShaderOptions extends BaseOptions {
 }
 
 /**
- * Create a WebGL shader object with the given rendering context
+ * Create a WebGL2 shader object with the given rendering context
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2)
+ * - `context` – WebGL2 rendering context
  * - `options` – Shader configuration
  *    - `type` – Shader type (`VERTEX_SHADER` or `FRAGMENT_SHADER`)
  *    - `strict` – Throw error if shader creation fails (default: false)

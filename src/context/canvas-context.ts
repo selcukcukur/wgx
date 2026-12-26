@@ -27,7 +27,7 @@ export interface CanvasContextInput {
  * **Parameters**
  * - `canvas` – Target canvas element to initialize WebGL2 on
  * - `options` – Optional context configuration
- *    - `*` – Inherits all standard WebGL context attributes
+ *    - `*` – Inherits all standard WebGL2 context attributes
  *    - `strict` – Throw error if WebGL2 cannot be created (default: false)
  *
  * **Usage**
@@ -59,7 +59,7 @@ export function createCanvasContext(
   // Delegate failure handling to the centralized error helper
   if (!context) {
     handleError({
-      subject : "webgl",
+      subject : "webgl2",
       context : {
         action  : "initialization",
         result  : "Failed to initialize WebGL2 context.",

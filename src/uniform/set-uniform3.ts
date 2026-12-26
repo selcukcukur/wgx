@@ -18,10 +18,10 @@ export interface Uniform3Options extends BaseOptions {
 }
 
 /**
- * Set a vec3 uniform in a WebGL shader program
+ * Set a vec3 uniform in a WebGL2 shader program
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context
+ * - `context` – Target WebGL2 rendering context
  * - `program` – Linked shader program
  * - `options` – Configuration object
  *    - `name` – Uniform name in the shader

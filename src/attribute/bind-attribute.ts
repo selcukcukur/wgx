@@ -61,7 +61,7 @@ export interface BindAttributeOptions extends BaseOptions {
  * Bind a vertex attribute to the currently bound buffer
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `program` – Linked shader program
  * - `options` – Attribute binding configuration
  *    - `name` – Attribute name in the shader (e.g. "aPosition")

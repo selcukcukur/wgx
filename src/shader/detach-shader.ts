@@ -2,11 +2,11 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Detach a shader from a WebGL program
+ * Detach a shader from a WebGL2 program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2)
- * - `program` – Target WebGL program
+ * - `context` – WebGL2 rendering context
+ * - `program` – Target WebGL2 program
  * - `shader` – Shader to detach
  * - `options` – Optional configuration
  *    - `strict` – Throw error if shader or program is null (default: false)

@@ -2,10 +2,10 @@ import type { BaseOptions } from "../option"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Delete a WebGL program object and free GPU resources
+ * Delete a WebGL2 program object and free GPU resources
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2)
+ * - `context` – WebGL2 rendering context
  * - `program` – Program object to delete
  * - `options` – Optional configuration
  *    - `strict` – Throw error if program is null (default: false)

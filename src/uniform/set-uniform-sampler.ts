@@ -18,10 +18,10 @@ export interface UniformSamplerOptions extends BaseOptions {
 }
 
 /**
- * Set a sampler uniform in a WebGL shader program
+ * Set a sampler uniform in a WebGL2 shader program
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context
+ * - `context` – Target WebGL2 rendering context
  * - `program` – Linked shader program
  * - `options` – Configuration object
  *    - `name` – Sampler uniform name in the shader

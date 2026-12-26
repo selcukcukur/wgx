@@ -34,7 +34,7 @@ export interface UniformUiOptions extends BaseOptions {
 }
 
 /**
- * Set an unsigned integer uniform in a WebGL shader program (WebGL2)
+ * Set an unsigned integer uniform in a WebGL2 shader program
  *
  * **Parameters**
  * - `context` – Target WebGL2 rendering context

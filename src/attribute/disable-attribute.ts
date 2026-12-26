@@ -16,7 +16,7 @@ export interface DisableAttributeOptions extends BaseOptions {
  * Disable a vertex attribute
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `program` – Linked shader program
  * - `options` – Attribute disabling configuration
  *    - `name` – Attribute name in the shader

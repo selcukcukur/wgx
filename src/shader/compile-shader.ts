@@ -4,7 +4,7 @@ import { validateShader } from "./validate-shader"
 import { handleError } from "../utility/handle-error"
 
 /**
- * Configuration options for compiling a WebGL shader
+ * Configuration options for compiling a WebGL2 shader
  */
 export interface CompileShaderOptions extends BaseOptions {
   /**
@@ -19,10 +19,10 @@ export interface CompileShaderOptions extends BaseOptions {
 }
 
 /**
- * Compile a WebGL shader with the given source code
+ * Compile a WebGL2 shader with the given source code
  *
  * **Parameters**
- * - `context` – WebGL rendering context to compile the shader in
+ * - `context` – WebGL2 rendering context to compile the shader in
  * - `options` – Shader configuration
  *    - `source` – GLSL source code
  *    - `type` – Shader type (`VERTEX_SHADER` or `FRAGMENT_SHADER`)

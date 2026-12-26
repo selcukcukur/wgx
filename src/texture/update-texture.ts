@@ -2,7 +2,7 @@
  * Update an existing texture with new image data
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context
+ * - `context` – Target WebGL2 rendering context
  * - `texture` – Existing WebGLTexture
  * - `image` – New source image
  *

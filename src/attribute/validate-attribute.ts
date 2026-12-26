@@ -15,7 +15,7 @@ export interface ValidateAttributeOptions extends BaseOptions {
  * Validate a vertex attribute by checking its location
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `program` – Linked shader program
  * - `options` – Validation configuration
  *    - `name` – Attribute name in the shader

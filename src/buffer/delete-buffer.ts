@@ -1,10 +1,10 @@
 import type { BaseOptions } from "../option"
 
 /**
- * Delete a WebGL buffer and free GPU memory
+ * Delete a WebGL2 buffer and free GPU memory
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context (WebGL2)
+ * - `context` – Target WebGL2 rendering context
  * - `buffer` – Buffer object to delete
  * - `options` – Optional configuration
  *    - `strict` – Throw error if buffer deletion fails (default: false)
@@ -37,7 +37,7 @@ export function deleteBuffer(
   // If buffer is null and strict mode is enabled, throw an error
   if (!buffer) {
     if (strict) {
-      throw new Error("Cannot delete WebGL buffer: buffer is null.")
+      throw new Error("Cannot delete WebGL2 buffer: buffer is null.")
     }
     return
   }

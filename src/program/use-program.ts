@@ -2,7 +2,7 @@ import type { BaseOptions } from "../option"
 import { validateProgram } from "./validate-program"
 
 /**
- * Configuration options for activating a WebGL program
+ * Configuration options for activating a WebGL2 program
  */
 export interface UseProgramOptions extends BaseOptions {
   /**
@@ -14,10 +14,10 @@ export interface UseProgramOptions extends BaseOptions {
 }
 
 /**
- * Make a WebGL program the current active program
+ * Make a WebGL2 program the current active program
  *
  * **Parameters**
- * - `context` – WebGL rendering context (WebGL2)
+ * - `context` – WebGL2 rendering context
  * - `program` – Program object created and linked with shaders
  * - `options` – Optional configuration
  *    - `validate` – Validate the program before activation (default: false)

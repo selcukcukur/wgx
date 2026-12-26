@@ -2,7 +2,7 @@
  * Set texture parameters (wrapping and filtering)
  *
  * **Parameters**
- * - `context` – Target WebGL rendering context
+ * - `context` – Target WebGL2 rendering context
  * - `target` – Texture target (e.g. `context.TEXTURE_2D`)
  * - `wrapS` – Horizontal wrapping mode (default: `context.CLAMP_TO_EDGE`)
  * - `wrapT` – Vertical wrapping mode (default: `context.CLAMP_TO_EDGE`)
