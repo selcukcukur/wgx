@@ -1,6 +1,5 @@
 import type { BaseOptions } from "../option"
 import { validateAttribute } from "../attribute"
-import { handleWarning } from "../utility/handle-warning"
 
 /**
  * Configuration options for enabling a vertex attribute
@@ -37,20 +36,11 @@ export function enableAttribute(
   options: EnableAttributeOptions
 ): void {
   // Validate attribute location using shared helper
+  // (strict mode already throws inside validateAttribute when the attribute is missing)
   const location = validateAttribute(context, program, options)
 
   if (location !== -1) {
     // If attribute is valid, enable it
     context.enableVertexAttribArray(location)
-  } else if (options.strict) {
-    // If strict mode is enabled and attribute is missing → delegate to handleWarning
-    handleWarning({
-      subject : "attribute",
-      context : {
-        action  : "enable",
-        result  : `Attribute "${options.name}" not found in program`
-      },
-      strict  : true
-    })
   }
 }
