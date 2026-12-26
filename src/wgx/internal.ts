@@ -136,8 +136,20 @@ export function validateTextureSize(width: number, height: number): void {
   }
 }
 
-const textureFormats = new Set<WGXTextureFormat>(["rgba8unorm"])
+const textureFormats = new Set<WGXTextureFormat>([
+  "rgba8unorm",
+  "rgba8unorm-srgb",
+  "rg8unorm",
+  "r8unorm"
+])
 const textureUsages = new Set<WGXTextureUsage>(["texture-binding", "render-attachment", "copy-dst"])
+
+/** Bytes per pixel for each portable texture format. */
+export function getTextureFormatBytesPerPixel(format: WGXTextureFormat): number {
+  if (format === "r8unorm") return 1
+  if (format === "rg8unorm") return 2
+  return 4
+}
 
 /** Validate portable texture format and usage flags before backend allocation. */
 export function validateTextureDescriptor(format: WGXTextureFormat, usage: readonly WGXTextureUsage[]): void {
@@ -152,11 +164,16 @@ export function validateTextureDescriptor(format: WGXTextureFormat, usage: reado
   }
 }
 
-/** Validate RGBA8 pixel data against the requested texture region. */
-export function validateTextureData(data: WGXTextureData, width: number, height: number): void {
-  const required = width * height * 4
+/** Validate pixel data against the requested texture region and format. */
+export function validateTextureData(
+  data: WGXTextureData,
+  width: number,
+  height: number,
+  format: WGXTextureFormat = "rgba8unorm"
+): void {
+  const required = width * height * getTextureFormatBytesPerPixel(format)
   if (data.byteLength !== required) {
-    throw new Error(`WGX rgba8unorm texture data must contain exactly ${required} bytes.`)
+    throw new Error(`WGX ${format} texture data must contain exactly ${required} bytes.`)
   }
 }
 
@@ -165,7 +182,8 @@ export function validateTextureWrite(
   textureWidth: number,
   textureHeight: number,
   data: WGXTextureData,
-  options: { x?: number; y?: number; width?: number; height?: number } = {}
+  options: { x?: number; y?: number; width?: number; height?: number } = {},
+  format: WGXTextureFormat = "rgba8unorm"
 ): { x: number; y: number; width: number; height: number } {
   const x = options.x ?? 0
   const y = options.y ?? 0
@@ -180,7 +198,7 @@ export function validateTextureWrite(
     throw new Error("WGX texture write region exceeds the allocated texture size.")
   }
 
-  validateTextureData(data, width, height)
+  validateTextureData(data, width, height, format)
   return { x, y, width, height }
 }
 

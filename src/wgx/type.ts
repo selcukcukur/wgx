@@ -579,9 +579,13 @@ export interface WGXComputePass {
 }
 
 /**
- * Portable texture formats supported by the initial WGX texture layer
+ * Portable texture formats supported by WGX texture render targets and sampling
  */
-export type WGXTextureFormat = "rgba8unorm"
+export type WGXTextureFormat =
+  | "rgba8unorm"
+  | "rgba8unorm-srgb"
+  | "rg8unorm"
+  | "r8unorm"
 
 /**
  * Portable texture usage flags understood by both WGX backends
@@ -589,7 +593,7 @@ export type WGXTextureFormat = "rgba8unorm"
 export type WGXTextureUsage = "texture-binding" | "render-attachment" | "copy-dst"
 
 /**
- * RGBA8 pixel arrays accepted by portable texture uploads
+ * Unsigned-byte pixel arrays accepted by portable texture uploads
  */
 export type WGXTextureData = Uint8Array | Uint8ClampedArray
 
@@ -627,7 +631,7 @@ export interface WGXTextureOptions {
    */
   usage?: readonly WGXTextureUsage[]
 
-  /** Optional initial RGBA8 pixel data */
+  /** Optional initial pixel data in the declared format */
   data?: WGXTextureData
 }
 
@@ -673,7 +677,7 @@ export interface WGXTexture {
   /** Whether the resource has already been destroyed */
   readonly destroyed: boolean
 
-  /** Update a complete or partial RGBA8 texture region */
+  /** Update a complete or partial texture region */
   write(data: WGXTextureData, options?: WGXTextureWriteOptions): void
 
   /** Release the native texture */

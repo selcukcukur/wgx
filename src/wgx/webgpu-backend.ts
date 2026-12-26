@@ -20,6 +20,7 @@ import {
   validateTextureSize,
   validateTextureWrite,
   validateUniformBufferRange,
+  getTextureFormatBytesPerPixel,
   validateVertexBufferBindings,
   validateVertexBufferLayouts,
   validateVertexBufferOffset
@@ -615,7 +616,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         throw new Error("WGX texture dimensions exceed the selected backend limit.")
       }
       validateTextureDescriptor(textureFormat, usage)
-      if (data) validateTextureData(data, width, height)
+      if (data) validateTextureData(data, width, height, textureFormat)
 
       const native = nativeDevice.createTexture({
         size: { width, height, depthOrArrayLayers: 1 },
@@ -626,7 +627,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         nativeDevice.queue.writeTexture(
           { texture: native },
           data,
-          { bytesPerRow: width * 4 },
+          { bytesPerRow: width * getTextureFormatBytesPerPixel(textureFormat) },
           { width, height, depthOrArrayLayers: 1 }
         )
       }
@@ -648,11 +649,11 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         write(source, writeOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
-          const region = validateTextureWrite(width, height, source, writeOptions)
+          const region = validateTextureWrite(width, height, source, writeOptions, textureFormat)
           nativeDevice.queue.writeTexture(
             { texture: native, origin: { x: region.x, y: region.y, z: 0 } },
             source,
-            { bytesPerRow: region.width * 4 },
+            { bytesPerRow: region.width * getTextureFormatBytesPerPixel(textureFormat) },
             { width: region.width, height: region.height, depthOrArrayLayers: 1 }
           )
         },

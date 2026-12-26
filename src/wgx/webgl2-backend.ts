@@ -56,6 +56,7 @@ import type {
   WGXStencilFaceState,
   WGXStencilOperation,
   WGXTexture,
+  WGXTextureFormat,
   WGXTextureOptions,
   WGXVertexAttribute,
   WGXVertexFormat
@@ -253,6 +254,23 @@ function resolveBlendOperation(context: WebGL2RenderingContext, operation: WGXBl
   if (operation === "min") return context.MIN
   if (operation === "max") return context.MAX
   return context.FUNC_ADD
+}
+
+/** Resolve a portable texture format to WebGL2 internal format, upload format, and type. */
+function resolveTextureFormat(
+  context: WebGL2RenderingContext,
+  format: WGXTextureFormat
+): { internalFormat: number; format: number; type: number } {
+  if (format === "rgba8unorm-srgb") {
+    return { internalFormat: context.SRGB8_ALPHA8, format: context.RGBA, type: context.UNSIGNED_BYTE }
+  }
+  if (format === "rg8unorm") {
+    return { internalFormat: context.RG8, format: context.RG, type: context.UNSIGNED_BYTE }
+  }
+  if (format === "r8unorm") {
+    return { internalFormat: context.R8, format: context.RED, type: context.UNSIGNED_BYTE }
+  }
+  return { internalFormat: context.RGBA8, format: context.RGBA, type: context.UNSIGNED_BYTE }
 }
 
 /** Map a portable sampler filter to the matching WebGL2 constant. */
@@ -939,20 +957,21 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         throw new Error("WGX texture dimensions exceed the selected backend limit.")
       }
       validateTextureDescriptor(format, usage)
-      if (data) validateTextureData(data, width, height)
+      if (data) validateTextureData(data, width, height, format)
 
       const native = context.createTexture()
       if (!native) throw new Error("Failed to create WebGL2 texture.")
+      const textureFormat = resolveTextureFormat(context, format)
       bindTextureUnit(0, native)
       context.texImage2D(
         context.TEXTURE_2D,
         0,
-        context.RGBA8,
+        textureFormat.internalFormat,
         width,
         height,
         0,
-        context.RGBA,
-        context.UNSIGNED_BYTE,
+        textureFormat.format,
+        textureFormat.type,
         data ?? null
       )
 
@@ -973,7 +992,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         write(source, writeOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
-          const region = validateTextureWrite(width, height, source, writeOptions)
+          const region = validateTextureWrite(width, height, source, writeOptions, format)
           bindTextureUnit(0, native)
           context.texSubImage2D(
             context.TEXTURE_2D,
@@ -982,8 +1001,8 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
             region.y,
             region.width,
             region.height,
-            context.RGBA,
-            context.UNSIGNED_BYTE,
+            textureFormat.format,
+            textureFormat.type,
             source
           )
         },
