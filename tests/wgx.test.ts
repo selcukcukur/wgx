@@ -811,6 +811,83 @@ describe("WGX WebGL2 backend", () => {
     )
     expect(() => wgx.createSampler({ compare: "cubic" as "less" })).toThrow("compare function")
   })
+
+  it("supports user depth attachments on WebGL2", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const color = wgx.createTexture({
+      width: 4, height: 4, format: "rgba8unorm", usage: ["render-attachment"]
+    })
+    const depth = wgx.createTexture({
+      width: 4, height: 4, format: "depth24plus", usage: ["render-attachment", "texture-binding"]
+    })
+    const badDepth = wgx.createTexture({
+      width: 4, height: 4, format: "rgba8unorm", usage: ["render-attachment"]
+    })
+    const unsampled = wgx.createTexture({
+      width: 4, height: 4, format: "depth24plus-stencil8", usage: ["render-attachment"]
+    })
+
+    expect(context.texImage2D).toHaveBeenCalledWith(
+      context.TEXTURE_2D, 0, context.DEPTH_COMPONENT24, 4, 4, 0,
+      context.DEPTH_COMPONENT, context.UNSIGNED_INT, null
+    )
+
+    const shader = wgx.createShader({
+      webgl2: { vertex: "void main() {}", fragment: "void main() {}" }
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" },
+      depth: { format: "depth24plus" }
+    })
+
+    wgx.render({ target: color, depthTarget: depth, clearDepth: 1 }, pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+    expect(context.framebufferTexture2D).toHaveBeenCalledWith(
+      context.FRAMEBUFFER, context.DEPTH_ATTACHMENT, context.TEXTURE_2D,
+      depth.native, 0
+    )
+
+    expect(() => wgx.render({ depthTarget: depth }, () => {}))
+      .toThrow("texture color target")
+    expect(() => wgx.render({ target: color, depthTarget: badDepth }, () => {}))
+      .toThrow("depth texture format")
+    expect(() => wgx.createTexture({
+      width: 4, height: 4, format: "depth24plus", usage: ["render-attachment", "copy-src"]
+    })).toThrow("only support")
+    expect(() => wgx.createTexture({
+      width: 4, height: 4, format: "depth24plus-stencil8", usage: ["render-attachment", "texture-binding"]
+    })).toThrow("cannot be sampled")
+
+    const mismatched = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" },
+      depth: {}
+    })
+    expect(() => wgx.render({ target: color, depthTarget: depth }, pass => {
+      pass.setPipeline(mismatched)
+    })).toThrow("depth format")
+
+    const ds = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" },
+      depth: { format: "depth24plus-stencil8" }
+    })
+    wgx.render({ target: color, depthTarget: unsampled }, pass => {
+      pass.setPipeline(ds)
+      pass.draw(3)
+    })
+    expect(context.framebufferTexture2D).toHaveBeenCalledWith(
+      context.FRAMEBUFFER, context.DEPTH_STENCIL_ATTACHMENT, context.TEXTURE_2D,
+      unsampled.native, 0
+    )
+  })
 })
 
 describe("WGX WebGPU backend", () => {
@@ -1609,6 +1686,108 @@ describe("WGX WebGPU backend", () => {
     expect(() => wgx.render({ targets: [albedo, normal] }, pass => {
       pass.setPipeline(mismatched)
     })).toThrow("does not match")
+  })
+
+  it("renders depth into a user depth texture on WebGPU", async () => {
+    const nativeTexture = { createView: mock(() => ({ kind: "texture-view" })), destroy: mock() }
+    const nativeDepthTexture = { createView: mock(() => ({ kind: "depth-view" })), destroy: mock() }
+    const nativePipeline = { getBindGroupLayout: mock(() => ({ kind: "bind-group-layout" })) }
+    const nativePass = {
+      setPipeline    : mock(),
+      setVertexBuffer: mock(),
+      setIndexBuffer : mock(),
+      setBindGroup   : mock(),
+      setStencilReference: mock(),
+      setViewport    : mock(),
+      setScissorRect : mock(),
+      draw           : mock(),
+      drawIndexed    : mock(),
+      end            : mock()
+    }
+    const commandEncoder = {
+      beginRenderPass: mock(() => nativePass),
+      finish         : mock(() => ({ kind: "command-buffer" }))
+    }
+    const queue = { writeBuffer: mock(), writeTexture: mock(), submit: mock() }
+    const nativeDevice = {
+      features: { has: mock(() => false) },
+      limits  : {
+        maxTextureDimension2D: 8192,
+        maxColorAttachments: 8,
+        minUniformBufferOffsetAlignment: 256,
+        minStorageBufferOffsetAlignment: 256
+      },
+      queue,
+      createBuffer        : mock(() => ({ destroy: mock() })),
+      createShaderModule  : mock(() => ({ kind: "shader-module" })),
+      createRenderPipeline: mock(() => nativePipeline),
+      createTexture       : mock((descriptor: { format?: string }) =>
+        descriptor.format === "depth24plus-stencil8" ? nativeDepthTexture : nativeTexture
+      ),
+      createSampler       : mock(() => ({ kind: "sampler" })),
+      createBindGroup     : mock(() => ({ kind: "bind-group" })),
+      createCommandEncoder: mock(() => commandEncoder)
+    }
+    const gpu = {
+      requestAdapter: mock(async () => ({ requestDevice: mock(async () => nativeDevice) })),
+      getPreferredCanvasFormat: mock(() => "bgra8unorm")
+    }
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu })
+
+    const canvasContext = {
+      configure       : mock(),
+      unconfigure     : mock(),
+      getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
+    }
+    const canvas = document.createElement("canvas")
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as unknown as typeof canvas.getContext
+
+    const wgx = await createWGX({ canvas, backend: "webgpu" })
+    const color = wgx.createTexture({
+      width: 4, height: 4, format: "rgba8unorm", usage: ["render-attachment"]
+    })
+    const depth = wgx.createTexture({
+      width: 4, height: 4, format: "depth24plus", usage: ["render-attachment", "texture-binding"]
+    })
+    const shader = wgx.createShader({
+      webgpu: `
+        @vertex fn vertexMain() -> @builtin(position) vec4f { return vec4f(); }
+        @fragment fn fragmentMain() -> @location(0) vec4f { return vec4f(1.0); }
+      `
+    })
+    const pipeline = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" },
+      depth: { format: "depth24plus" }
+    })
+    expect(nativeDevice.createRenderPipeline).toHaveBeenCalledWith(expect.objectContaining({
+      depthStencil: expect.objectContaining({ format: "depth24plus" })
+    }))
+
+    wgx.render({ target: color, depthTarget: depth, clearDepth: 1 }, pass => {
+      pass.setPipeline(pipeline)
+      pass.draw(3)
+    })
+
+    expect(commandEncoder.beginRenderPass).toHaveBeenCalledWith(expect.objectContaining({
+      depthStencilAttachment: expect.objectContaining({
+        view: { kind: "texture-view" },
+        depthClearValue: 1
+      })
+    }))
+
+    const wrongFormat = wgx.createRenderPipeline({
+      shader,
+      fragment: { targetFormat: "rgba8unorm" },
+      depth: {}
+    })
+    expect(() => wgx.render({ target: color, depthTarget: depth }, pass => {
+      pass.setPipeline(wrongFormat)
+    })).toThrow("depth format")
+
+    expect(() => wgx.createTexture({
+      width: 4, height: 4, format: "depth24plus", data: new Uint8Array(4), usage: ["render-attachment"]
+    })).toThrow("pixel data")
   })
 
   it("creates storage textures for compute bind groups on WebGPU", async () => {

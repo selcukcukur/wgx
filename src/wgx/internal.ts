@@ -180,9 +180,22 @@ const textureFormats = new Set<WGXTextureFormat>([
   "rgba8unorm",
   "rgba8unorm-srgb",
   "rg8unorm",
-  "r8unorm"
+  "r8unorm",
+  "depth24plus",
+  "depth32float",
+  "depth24plus-stencil8"
+])
+const depthTextureFormats = new Set<WGXTextureFormat>([
+  "depth24plus",
+  "depth32float",
+  "depth24plus-stencil8"
 ])
 const textureUsages = new Set<WGXTextureUsage>(["texture-binding", "storage-binding", "render-attachment", "copy-src", "copy-dst"])
+
+/** Whether a portable texture format stores depth or depth-stencil data. */
+export function isDepthTextureFormat(format: WGXTextureFormat): boolean {
+  return depthTextureFormats.has(format)
+}
 
 /** Bytes per pixel for each portable texture format. */
 export function getTextureFormatBytesPerPixel(format: WGXTextureFormat): number {
@@ -201,6 +214,15 @@ export function validateTextureDescriptor(format: WGXTextureFormat, usage: reado
     if (!textureUsages.has(value)) throw new Error("WGX texture usage contains an unsupported flag.")
     if (declaredUsages.has(value)) throw new Error(`WGX texture usage \`${value}\` is declared more than once.`)
     declaredUsages.add(value)
+  }
+
+  if (isDepthTextureFormat(format)) {
+    if (declaredUsages.has("storage-binding") || declaredUsages.has("copy-src") || declaredUsages.has("copy-dst")) {
+      throw new Error("WGX depth textures only support `texture-binding` and `render-attachment` usages.")
+    }
+    if (format === "depth24plus-stencil8" && declaredUsages.has("texture-binding")) {
+      throw new Error("WGX `depth24plus-stencil8` textures cannot be sampled.")
+    }
   }
 }
 
@@ -476,6 +498,9 @@ export function validateDepthState(depth: WGXDepthState | undefined): void {
   if (depth.depthCompare !== undefined && !compareFunctions.has(depth.depthCompare)) {
     throw new Error("WGX depth comparison function is not supported.")
   }
+  if (depth.format !== undefined && !depthTextureFormats.has(depth.format)) {
+    throw new Error("WGX depth attachment format is not supported.")
+  }
 }
 
 const stencilOperations = new Set<WGXStencilOperation>([
@@ -612,6 +637,19 @@ export function validateRenderTargets(
     if (target.width !== first.width || target.height !== first.height) {
       throw new Error("WGX render target textures must share the same dimensions.")
     }
+  }
+}
+
+/** Validate a user-supplied depth render-target texture. */
+export function validateDepthTarget(target: WGXTexture, width: number, height: number): void {
+  if (!isDepthTextureFormat(target.format)) {
+    throw new Error("WGX depth render target must use a depth texture format.")
+  }
+  if (!target.usage.includes("render-attachment")) {
+    throw new Error("WGX depth render target texture was not created with `render-attachment` usage.")
+  }
+  if (target.width !== width || target.height !== height) {
+    throw new Error("WGX depth render target must match the color target dimensions.")
   }
 }
 

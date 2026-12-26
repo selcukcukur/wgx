@@ -3,12 +3,14 @@ import { linkProgram } from "../program/link-program"
 import { compileShader } from "../shader/compile-shader"
 import {
   getTextureFormatBytesPerPixel,
+  isDepthTextureFormat,
   isPromiseLike,
   validateBindingIndex,
   validateBufferOptions,
   validateBufferWrite,
   validateColorTargetState,
   validateDepthState,
+  validateDepthTarget,
   validateDrawCounts,
   validateIndexedDrawRange,
   validateIndexBufferOffset,
@@ -102,8 +104,9 @@ interface WebGL2SamplerResource extends WGXSampler {
 
 interface WebGL2RenderTarget {
   readonly framebuffer: WebGLFramebuffer
-  readonly depthStencil: WebGLRenderbuffer
+  readonly depthStencil: WebGLRenderbuffer | null
   readonly textures: readonly WebGL2TextureResource[]
+  readonly depthTexture: WebGL2TextureResource | null
 }
 
 interface WebGL2BindGroupResource extends WGXBindGroup {
@@ -308,6 +311,15 @@ function resolveTextureFormat(
   }
   if (format === "r8unorm") {
     return { internalFormat: context.R8, format: context.RED, type: context.UNSIGNED_BYTE }
+  }
+  if (format === "depth24plus") {
+    return { internalFormat: context.DEPTH_COMPONENT24, format: context.DEPTH_COMPONENT, type: context.UNSIGNED_INT }
+  }
+  if (format === "depth32float") {
+    return { internalFormat: context.DEPTH_COMPONENT32F, format: context.DEPTH_COMPONENT, type: context.FLOAT }
+  }
+  if (format === "depth24plus-stencil8") {
+    return { internalFormat: context.DEPTH24_STENCIL8, format: context.DEPTH_STENCIL, type: context.UNSIGNED_INT_24_8 }
   }
   return { internalFormat: context.RGBA8, format: context.RGBA, type: context.UNSIGNED_BYTE }
 }
@@ -534,15 +546,18 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     state.framebuffer = framebuffer
   }
 
-  const ensureRenderTarget = (textures: readonly WebGL2TextureResource[]): WebGL2RenderTarget => {
-    const key = textures.map(texture => texture.id).join(",")
+  const ensureRenderTarget = (
+    textures: readonly WebGL2TextureResource[],
+    depthTexture: WebGL2TextureResource | null = null
+  ): WebGL2RenderTarget => {
+    const key = `${textures.map(texture => texture.id).join(",")}:${depthTexture?.id ?? "managed"}`
     const existing = renderTargets.get(key)
     if (existing) return existing
 
     const first = textures[0] as WebGL2TextureResource
     const framebuffer = context.createFramebuffer()
-    const depthStencil = context.createRenderbuffer()
-    if (!framebuffer || !depthStencil) {
+    const depthStencil = depthTexture ? null : context.createRenderbuffer()
+    if (!framebuffer || (!depthTexture && !depthStencil)) {
       if (framebuffer) context.deleteFramebuffer(framebuffer)
       if (depthStencil) context.deleteRenderbuffer(depthStencil)
       throw new Error("Failed to create WebGL2 render target resources.")
@@ -563,31 +578,42 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       for (const texture of textures.slice(1)) {
         if (resolveTextureFormat(context, texture.format).internalFormat !== internalFormat) {
           bindFramebuffer(null)
-          context.deleteRenderbuffer(depthStencil)
+          if (depthStencil) context.deleteRenderbuffer(depthStencil)
           context.deleteFramebuffer(framebuffer)
           throw new Error("WGX WebGL2 multiple render targets require identical texture formats.")
         }
       }
       context.drawBuffers(textures.map((_texture, index) => context.COLOR_ATTACHMENT0 + index))
     }
-    context.bindRenderbuffer(context.RENDERBUFFER, depthStencil)
-    context.renderbufferStorage(context.RENDERBUFFER, context.DEPTH24_STENCIL8, first.width, first.height)
-    context.framebufferRenderbuffer(
-      context.FRAMEBUFFER,
-      context.DEPTH_STENCIL_ATTACHMENT,
-      context.RENDERBUFFER,
-      depthStencil
-    )
-    context.bindRenderbuffer(context.RENDERBUFFER, null)
+    if (depthTexture) {
+      const hasStencil = depthTexture.format === "depth24plus-stencil8"
+      context.framebufferTexture2D(
+        context.FRAMEBUFFER,
+        hasStencil ? context.DEPTH_STENCIL_ATTACHMENT : context.DEPTH_ATTACHMENT,
+        context.TEXTURE_2D,
+        depthTexture.native,
+        0
+      )
+    } else if (depthStencil) {
+      context.bindRenderbuffer(context.RENDERBUFFER, depthStencil)
+      context.renderbufferStorage(context.RENDERBUFFER, context.DEPTH24_STENCIL8, first.width, first.height)
+      context.framebufferRenderbuffer(
+        context.FRAMEBUFFER,
+        context.DEPTH_STENCIL_ATTACHMENT,
+        context.RENDERBUFFER,
+        depthStencil
+      )
+      context.bindRenderbuffer(context.RENDERBUFFER, null)
+    }
 
     if (context.checkFramebufferStatus(context.FRAMEBUFFER) !== context.FRAMEBUFFER_COMPLETE) {
       bindFramebuffer(null)
-      context.deleteRenderbuffer(depthStencil)
+      if (depthStencil) context.deleteRenderbuffer(depthStencil)
       context.deleteFramebuffer(framebuffer)
       throw new Error("WGX WebGL2 texture render target is incomplete.")
     }
 
-    const renderTarget = { framebuffer, depthStencil, textures }
+    const renderTarget = { framebuffer, depthStencil, textures, depthTexture }
     renderTargets.set(key, renderTarget)
     return renderTarget
   }
@@ -1060,6 +1086,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       if (usage.includes("storage-binding")) {
         throw new Error("WGX WebGL2 backend does not support storage textures.")
       }
+      if (isDepthTextureFormat(format) && data) {
+        throw new Error("WGX depth textures cannot be initialized with pixel data.")
+      }
       if (data) validateTextureData(data, width, height, format)
 
       const native = context.createTexture()
@@ -1102,6 +1131,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         write(source, writeOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          if (isDepthTextureFormat(format)) {
+            throw new Error("WGX depth textures do not support CPU pixel writes.")
+          }
           const region = validateTextureWrite(width, height, source, writeOptions, format, mipLevelCount)
           bindTextureUnit(0, native)
           context.texSubImage2D(
@@ -1122,6 +1154,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
           if (!usage.includes("copy-src")) {
             throw new Error("WGX texture readback requires `copy-src` usage.")
+          }
+          if (isDepthTextureFormat(format)) {
+            throw new Error("WGX depth textures do not support readback.")
           }
 
           const mipLevel = readOptions.mipLevel ?? 0
@@ -1178,9 +1213,9 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           if (destroyed) return
           destroyed = true
           for (const [key, renderTarget] of [...renderTargets]) {
-            if (!renderTarget.textures.includes(resource)) continue
+            if (!renderTarget.textures.includes(resource) && renderTarget.depthTexture !== resource) continue
             if (state.framebuffer === renderTarget.framebuffer) bindFramebuffer(null)
-            context.deleteRenderbuffer(renderTarget.depthStencil)
+            if (renderTarget.depthStencil) context.deleteRenderbuffer(renderTarget.depthStencil)
             context.deleteFramebuffer(renderTarget.framebuffer)
             renderTargets.delete(key)
           }
@@ -1218,7 +1253,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
         context.samplerParameteri(native, context.TEXTURE_COMPARE_MODE, context.COMPARE_REF_TO_TEXTURE)
         context.samplerParameteri(native, context.TEXTURE_COMPARE_FUNC, resolveDepthCompare(context, compare))
       } else {
-        context.samplerParameteri(native, context.TEXTURE_COMPARE_MODE, context.COMPARE_NONE)
+        context.samplerParameteri(native, context.TEXTURE_COMPARE_MODE, context.NONE)
       }
       context.samplerParameteri(native, context.TEXTURE_WRAP_S, resolveAddressMode(context, addressModeU))
       context.samplerParameteri(native, context.TEXTURE_WRAP_T, resolveAddressMode(context, addressModeV))
@@ -1389,9 +1424,16 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       }
       const renderWidth = renderTargets?.[0]?.width ?? context.drawingBufferWidth
       const renderHeight = renderTargets?.[0]?.height ?? context.drawingBufferHeight
+      const depthTarget = renderOptions.depthTarget ? assertTexture(renderOptions.depthTarget) : null
+      if (depthTarget) {
+        if (!renderTargets) {
+          throw new Error("WGX WebGL2 depth render targets require a texture color target.")
+        }
+        validateDepthTarget(depthTarget, renderWidth, renderHeight)
+      }
       validateRenderOptions(renderWidth, renderHeight, renderOptions)
       if (renderTargets) {
-        bindFramebuffer(ensureRenderTarget(renderTargets).framebuffer)
+        bindFramebuffer(ensureRenderTarget(renderTargets, depthTarget).framebuffer)
       } else {
         bindFramebuffer(null)
       }
@@ -1519,6 +1561,13 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
             && pipelineFormats.every((format, index) => format === activeFormats[index])
           if (!formatsMatch) {
             throw new Error("WGX render pipeline color target format does not match the active render target.")
+          }
+          if (nextPipeline.options.depth || nextPipeline.options.stencil) {
+            const attachmentFormat = depthTarget?.format ?? "depth24plus-stencil8"
+            const pipelineFormat = nextPipeline.options.depth?.format ?? "depth24plus-stencil8"
+            if (pipelineFormat !== attachmentFormat) {
+              throw new Error("WGX render pipeline depth format does not match the active depth attachment.")
+            }
           }
           if (pipeline !== nextPipeline) boundGroups.clear()
           pipeline = nextPipeline

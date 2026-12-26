@@ -24,6 +24,8 @@ import {
   validateUniformBufferRange,
   getTextureFormatBytesPerPixel,
   getTextureMipLevelSize,
+  isDepthTextureFormat,
+  validateDepthTarget,
   validateVertexBufferBindings,
   validateVertexBufferLayouts,
   validateVertexBufferOffset
@@ -616,7 +618,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         },
         depthStencil: depth || stencil
           ? {
-              format            : "depth24plus-stencil8",
+              format            : depth?.format ?? "depth24plus-stencil8",
               depthWriteEnabled : depth ? depth.depthWriteEnabled ?? true : false,
               depthCompare      : depth ? depth.depthCompare ?? "less" : "always",
               stencilFront      : stencil ? resolveStencilFace(stencil.front) : undefined,
@@ -706,6 +708,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       }
       validateTextureDescriptor(textureFormat, usage)
       validateTextureMipLevelCount(mipLevelCount, width, height)
+      if (isDepthTextureFormat(textureFormat) && data) {
+        throw new Error("WGX depth textures cannot be initialized with pixel data.")
+      }
       if (data) validateTextureData(data, width, height, textureFormat)
 
       const native = nativeDevice.createTexture({
@@ -742,6 +747,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
         write(source, writeOptions = {}) {
           assertDeviceReady()
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
+          if (isDepthTextureFormat(textureFormat)) {
+            throw new Error("WGX depth textures do not support CPU pixel writes.")
+          }
           const region = validateTextureWrite(width, height, source, writeOptions, textureFormat, mipLevelCount)
           const levelSize = getTextureMipLevelSize(width, height, region.mipLevel)
           nativeDevice.queue.writeTexture(
@@ -757,6 +765,9 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           if (destroyed) throw new Error("WGX texture has already been destroyed.")
           if (!usage.includes("copy-src")) {
             throw new Error("WGX texture readback requires `copy-src` usage.")
+          }
+          if (isDepthTextureFormat(textureFormat)) {
+            throw new Error("WGX depth textures do not support readback.")
           }
 
           const mipLevel = readOptions.mipLevel ?? 0
@@ -1053,6 +1064,8 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
       }
       const renderWidth = renderTargets?.[0]?.width ?? options.canvas.width
       const renderHeight = renderTargets?.[0]?.height ?? options.canvas.height
+      const depthTarget = renderOptions.depthTarget ? assertTexture(renderOptions.depthTarget) : null
+      if (depthTarget) validateDepthTarget(depthTarget, renderWidth, renderHeight)
       validateRenderOptions(renderWidth, renderHeight, renderOptions)
       const commandEncoder = nativeDevice.createCommandEncoder()
       const clearColor = renderOptions.clearColor
@@ -1075,7 +1088,7 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
               storeOp: "store"
             }],
         depthStencilAttachment: {
-          view            : ensureDepthAttachment(renderWidth, renderHeight),
+          view            : depthTarget ? depthTarget.native.createView() : ensureDepthAttachment(renderWidth, renderHeight),
           depthLoadOp     : renderOptions.clearDepth !== undefined ? "clear" : "load",
           depthClearValue : renderOptions.clearDepth,
           depthStoreOp    : "store",
@@ -1125,6 +1138,13 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
             && pipelineFormats.every((format, index) => format === activeFormats[index])
           if (!formatsMatch) {
             throw new Error("WGX render pipeline color target format does not match the active render target.")
+          }
+          if (nextPipeline.options.depth || nextPipeline.options.stencil) {
+            const attachmentFormat = depthTarget?.format ?? "depth24plus-stencil8"
+            const pipelineFormat = nextPipeline.options.depth?.format ?? "depth24plus-stencil8"
+            if (pipelineFormat !== attachmentFormat) {
+              throw new Error("WGX render pipeline depth format does not match the active depth attachment.")
+            }
           }
           pipeline = nextPipeline
           nativePass.setPipeline(pipeline.native)

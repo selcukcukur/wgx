@@ -225,6 +225,16 @@ export interface WGXDepthState {
    * @default less
    */
   depthCompare?: WGXCompareFunction
+
+  /**
+   * Depth attachment format expected by the pipeline
+   *
+   * Must match the format of a user-supplied `depthTarget`, or the
+   * backend-managed depth attachment when no target is provided.
+   *
+   * @default depth24plus-stencil8
+   */
+  format?: WGXDepthTextureFormat
 }
 
 /**
@@ -676,6 +686,14 @@ export type WGXTextureFormat =
   | "rgba8unorm-srgb"
   | "rg8unorm"
   | "r8unorm"
+  | "depth24plus"
+  | "depth32float"
+  | "depth24plus-stencil8"
+
+/**
+ * Depth and depth-stencil formats usable as render-pass attachments
+ */
+export type WGXDepthTextureFormat = "depth24plus" | "depth32float" | "depth24plus-stencil8"
 
 /**
  * Portable texture usage flags understood by both WGX backends
@@ -1035,6 +1053,15 @@ export interface WGXRenderOptions {
    * attachment. Mutually exclusive with `target`.
    */
   targets?: readonly WGXTexture[]
+
+  /**
+   * Optional depth or depth-stencil texture used as the depth attachment
+   *
+   * Must use a depth texture format, include `render-attachment` usage,
+   * and match the color target dimensions. When omitted, the device uses
+   * its managed depth attachment.
+   */
+  depthTarget?: WGXTexture
 
   /** Color used to clear the active render target before drawing */
   clearColor?: readonly [number, number, number, number]
