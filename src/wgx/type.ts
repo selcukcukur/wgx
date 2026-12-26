@@ -369,6 +369,15 @@ export interface WGXBuffer {
   write(data: BufferSource, offset?: number): void
 
   /**
+   * Read back the full buffer contents
+   *
+   * Requires the buffer to be created with `copy-src` usage. Resolves with
+   * an independent copy of the buffer data once the backend finishes any
+   * pending writes.
+   */
+  read(): Promise<ArrayBuffer>
+
+  /**
    * Release the native buffer
    */
   destroy(): void

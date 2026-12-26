@@ -559,6 +559,28 @@ describe("canvas auto-resize failure", () => {
   })
 })
 
+describe("buffer readback", () => {
+  it("reads buffer contents through the copy-read binding on WebGL2", async () => {
+    const canvas = document.createElement("canvas")
+    const context = createWebGL2Mock()
+    canvas.getContext = mock(() => context) as unknown as typeof canvas.getContext
+    const wgx = await createWGX({ canvas, backend: "webgl2" })
+
+    const buffer = wgx.createBuffer({ data: new Uint8Array(8), usage: ["copy-src"] })
+    const result = await buffer.read()
+
+    expect(result.byteLength).toBe(8)
+    expect(new Uint8Array(result)[0]).toBe(0x5a)
+    expect(context.bindBuffer).toHaveBeenCalledWith(context.COPY_READ_BUFFER, buffer.native)
+    expect(context.getBufferSubData).toHaveBeenCalledWith(
+      context.COPY_READ_BUFFER, 0, expect.any(Uint8Array)
+    )
+
+    const vertexOnly = wgx.createBuffer({ size: 8, usage: ["vertex"] })
+    await expect(vertexOnly.read()).rejects.toThrow("copy-src")
+  })
+})
+
 describe("device creation failures", () => {
   it("throws when the requested backend cannot initialize", async () => {
     const canvas = document.createElement("canvas")

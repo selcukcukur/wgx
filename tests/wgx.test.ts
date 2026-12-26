@@ -1045,6 +1045,68 @@ describe("WGX WebGPU backend", () => {
     })).toThrow("exactly 8 bytes")
   })
 
+  it("reads back buffers through staging copies on WebGPU", async () => {
+    const sourceBuffer = {
+      mapAsync: mock(async () => {}),
+      getMappedRange: mock(() => new ArrayBuffer(0)),
+      unmap: mock(),
+      destroy: mock()
+    }
+    const stagingBuffer = {
+      mapAsync: mock(async () => {}),
+      getMappedRange: mock(() => new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer),
+      unmap: mock(),
+      destroy: mock()
+    }
+    const encoder = {
+      copyBufferToBuffer: mock(),
+      finish: mock(() => ({ kind: "command-buffer" }))
+    }
+    const queue = { writeBuffer: mock(), writeTexture: mock(), submit: mock() }
+    const nativeDevice = {
+      features: { has: mock(() => false) },
+      limits  : {
+        maxTextureDimension2D: 8192,
+        maxColorAttachments: 8,
+        minUniformBufferOffsetAlignment: 256,
+        minStorageBufferOffsetAlignment: 256
+      },
+      queue,
+      createBuffer: mock((descriptor: { usage: number }) =>
+        (descriptor.usage & 0x01) === 0x01 ? stagingBuffer : sourceBuffer
+      ),
+      createCommandEncoder: mock(() => encoder)
+    }
+    const gpu = {
+      requestAdapter: mock(async () => ({ requestDevice: mock(async () => nativeDevice) })),
+      getPreferredCanvasFormat: mock(() => "bgra8unorm")
+    }
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu })
+
+    const canvasContext = {
+      configure       : mock(),
+      unconfigure     : mock(),
+      getCurrentTexture: mock(() => ({ createView: mock(() => ({ kind: "view" })) }))
+    }
+    const canvas = document.createElement("canvas")
+    canvas.getContext = mock((type: string) => type === "webgpu" ? canvasContext : null) as unknown as typeof canvas.getContext
+
+    const wgx = await createWGX({ canvas, backend: "webgpu" })
+    const buffer = wgx.createBuffer({ data: new Uint8Array(8), usage: ["copy-src"] })
+
+    const result = await buffer.read()
+    expect(result.byteLength).toBe(8)
+    expect(new Uint8Array(result)).toEqual(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))
+    expect(encoder.copyBufferToBuffer).toHaveBeenCalledWith(sourceBuffer, 0, stagingBuffer, 0, 8)
+    expect(stagingBuffer.mapAsync).toHaveBeenCalledWith("read-only")
+    expect(stagingBuffer.unmap).toHaveBeenCalledTimes(1)
+    expect(stagingBuffer.destroy).toHaveBeenCalledTimes(1)
+    expect(queue.submit).toHaveBeenCalledTimes(1)
+
+    const vertexOnly = wgx.createBuffer({ size: 8, usage: ["vertex"] })
+    await expect(vertexOnly.read()).rejects.toThrow("copy-src")
+  })
+
   it("creates storage textures for compute bind groups on WebGPU", async () => {
     const nativeTexture = { createView: mock(() => ({ kind: "view" })), destroy: mock() }
     const nativeComputePipeline = { getBindGroupLayout: mock(() => ({ kind: "bind-group-layout" })) }

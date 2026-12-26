@@ -17,6 +17,7 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     CLAMP_TO_EDGE             : 0x812f,
     CCW                       : 0x0901,
     COLOR_ATTACHMENT0         : 0x8ce0,
+    COPY_READ_BUFFER          : 0x8f36,
     COPY_WRITE_BUFFER         : 0x8f37,
     CULL_FACE                 : 0x0b44,
     CW                        : 0x0900,
@@ -147,6 +148,9 @@ export function createWebGL2Mock(): WebGL2RenderingContext {
     blendFuncSeparate         : mock(),
     bufferData                : mock(),
     bufferSubData             : mock(),
+    getBufferSubData          : mock((_target: number, _offset: number, destination: ArrayBufferView) => {
+      new Uint8Array(destination.buffer, destination.byteOffset, destination.byteLength).fill(0x5a)
+    }),
     cancelAnimationFrame      : mock(),
     checkFramebufferStatus    : mock(() => 0x8cd5),
     clear                     : mock(),

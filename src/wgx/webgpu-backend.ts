@@ -53,6 +53,9 @@ import type {
 } from "./type"
 
 interface WebGPUBufferLike {
+  mapAsync(mode: string): Promise<void>
+  getMappedRange(): ArrayBuffer
+  unmap(): void
   destroy(): void
 }
 
@@ -98,6 +101,7 @@ interface WebGPUComputePassLike {
 interface WebGPUCommandEncoderLike {
   beginRenderPass(descriptor: unknown): WebGPURenderPassLike
   beginComputePass(descriptor?: unknown): WebGPUComputePassLike
+  copyBufferToBuffer(source: WebGPUBufferLike, sourceOffset: number, destination: WebGPUBufferLike, destinationOffset: number, size: number): void
   finish(): unknown
 }
 
@@ -189,6 +193,7 @@ const textureUsageFlags = {
 } as const
 
 const bufferUsageFlags = {
+  mapRead : 0x0001,
   copySrc : 0x0004,
   copyDst : 0x0008,
   index   : 0x0010,
@@ -455,6 +460,30 @@ export async function createWebGPUBackend(options: CreateWGXOptions): Promise<WG
           if (destroyed) throw new Error("WGX buffer has already been destroyed.")
           validateBufferWrite(requestedSize, source, offset)
           nativeDevice.queue.writeBuffer(native, offset, source)
+        },
+
+        async read() {
+          assertDeviceReady()
+          if (destroyed) throw new Error("WGX buffer has already been destroyed.")
+          if (!usage.includes("copy-src")) {
+            throw new Error("WGX buffer readback requires `copy-src` usage.")
+          }
+
+          const staging = nativeDevice.createBuffer({
+            size : allocatedSize,
+            usage: bufferUsageFlags.mapRead | bufferUsageFlags.copyDst
+          })
+          try {
+            const encoder = nativeDevice.createCommandEncoder()
+            encoder.copyBufferToBuffer(native, 0, staging, 0, allocatedSize)
+            nativeDevice.queue.submit([encoder.finish()])
+            await staging.mapAsync("read-only")
+            const copy = staging.getMappedRange().slice(0, requestedSize)
+            staging.unmap()
+            return copy
+          } finally {
+            staging.destroy()
+          }
         },
 
         destroy() {

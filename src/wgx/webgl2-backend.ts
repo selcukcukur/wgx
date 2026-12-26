@@ -135,6 +135,7 @@ interface WebGL2State {
   vertexArray: WebGLVertexArrayObject | null | undefined
   framebuffer: WebGLFramebuffer | null | undefined
   copyWriteBuffer: WebGLBuffer | null | undefined
+  copyReadBuffer: WebGLBuffer | null | undefined
   viewport: readonly [number, number, number, number] | null | undefined
   scissor: readonly [number, number, number, number] | null | undefined
   scissorTest: boolean | undefined
@@ -362,6 +363,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     vertexArray       : null,
     framebuffer       : null,
     copyWriteBuffer   : null,
+    copyReadBuffer    : null,
     viewport          : null,
     scissor           : null,
     scissorTest       : undefined,
@@ -517,6 +519,12 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
     if (state.copyWriteBuffer === buffer) return
     context.bindBuffer(context.COPY_WRITE_BUFFER, buffer)
     state.copyWriteBuffer = buffer
+  }
+
+  const bindCopyReadBuffer = (buffer: WebGLBuffer | null) => {
+    if (state.copyReadBuffer === buffer) return
+    context.bindBuffer(context.COPY_READ_BUFFER, buffer)
+    state.copyReadBuffer = buffer
   }
 
   const bindProgram = (program: WebGLProgram) => {
@@ -808,10 +816,23 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
           context.bufferSubData(context.COPY_WRITE_BUFFER, offset, source)
         },
 
+        async read() {
+          assertDeviceReady()
+          if (destroyed) throw new Error("WGX buffer has already been destroyed.")
+          if (!usage.includes("copy-src")) {
+            throw new Error("WGX buffer readback requires `copy-src` usage.")
+          }
+          bindCopyReadBuffer(native)
+          const result = new ArrayBuffer(byteLength)
+          context.getBufferSubData(context.COPY_READ_BUFFER, 0, new Uint8Array(result))
+          return result
+        },
+
         destroy() {
           if (destroyed) return
           destroyed = true
           if (state.copyWriteBuffer === native) state.copyWriteBuffer = null
+          if (state.copyReadBuffer === native) state.copyReadBuffer = null
           context.deleteBuffer(native)
           buffers.delete(resource)
         }
@@ -1447,6 +1468,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       state.vertexArray = undefined
       state.framebuffer = undefined
       state.copyWriteBuffer = undefined
+      state.copyReadBuffer = undefined
       state.viewport = undefined
       state.scissor = undefined
       state.scissorTest = undefined
@@ -1483,6 +1505,7 @@ export function createWebGL2Backend(options: CreateWGXOptions): WGXDevice | null
       bindVertexArray(null)
       bindFramebuffer(null)
       bindCopyWriteBuffer(null)
+      bindCopyReadBuffer(null)
       for (const unit of state.samplers.keys()) bindSamplerUnit(unit, null)
       for (const unit of state.textures.keys()) bindTextureUnit(unit, null)
       state.program = null
